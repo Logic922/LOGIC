@@ -29,6 +29,7 @@ minis/
 | `exam-vocab` | 把英语试卷整理成按 CEFR 分级的生词表单文件 HTML：屏幕 Vim 风深色交互 + A4 打印两套版式（需牛津高阶词典索引） |
 | `paper-report` | 试卷扫描 + 教师答案 → 可 A4 打印的卷面分析报告：得分结构、逐题对错、错题错因与解法、提分建议 |
 | `skill-creator` | 编写/更新技能的规范指南（含 description 300 字符 / triggers 50 字符上限约定） |
+| `minis-github-sync` | 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库… |
 
 ## 使用
 

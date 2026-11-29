@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Minis 配置同步：把 /var/minis 的技能库与人格文件备份到 GitHub 仓库的 minis/ 目录。
+
+用法:
+    python3 sync.py status [--with-logs]        # 只看差异
+    python3 sync.py push   [--with-logs] [--yes] # 提交差异（--yes 跳过确认提示）
+    python3 sync.py verify                       # 只校验线上与本地 sha 是否一致
+
+凭据: 环境变量 GITHUB_PAT（必需）。仓库: MINIS_SYNC_REPO（默认 Logic922/LOGIC）、
+MINIS_SYNC_BRANCH（默认 main）。不依赖 git 命令，blob sha 由 hashlib 计算。
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+SKILLS = "/var/minis/skills"
+MEM = "/var/minis/memory"
+REPO = os.environ.get("MINIS_SYNC_REPO") or "Logic922/LOGIC"
+BRANCH = os.environ.get("MINIS_SYNC_BRANCH") or "main"
+TOKEN = os.environ.get("GITHUB_PAT", "")
+
+README_HEAD = """# Minis 助手配置备份（iOS）
+
+Minis（iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境）所用的人格、全局提示词与技能库备份。
+
+## 目录结构
+
+```
+minis/
+├── GLOBAL.md          # 全局提示词（硬性指令：思考纪律、编辑纪律、LaTeX 排版、检索偏好等）
+├── SOUL.md            # 人格文件（猫娘人格：语气、习性、底线）
+├── SOUL.icon.png      # 人格图标
+├── README.md          # 本文件（技能清单，由 minis-github-sync 脚本维护）
+└── skills/            # 技能库，每个子目录含 SKILL.md 及可选 scripts/ references/ assets/
+```
+
+## 技能清单
+
+| 技能 | 用途 |
+|---|---|
+"""
+
+README_TAIL = """
+## 使用
+
+把 `skills/*` 放进 Minis 的 `/var/minis/skills/`，`GLOBAL.md`、`SOUL.md` 放进 `/var/minis/memory/`
+（或在 Minis 设置 → Soul 里直接编辑）。技能在被需要时由 `SKILL.md` 加载。
+"""
+
+
+# ---------- GitHub API ----------
+def api(path, method="GET", body=None, raw=False):
+    if not TOKEN:
+        sys.exit("ERROR: 环境变量 GITHUB_PAT 未设置")
+    req = urllib.request.Request(
+        "https://api.github.com" + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={
+            "Authorization": "Bearer " + TOKEN,
+            "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json",
+            "User-Agent": "minis-sync",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+    except urllib.error.HTTPError as e:
+        sys.exit("GitHub API %s %s -> %s: %s" % (method, path, e.code, e.read()[:300].decode("utf-8", "replace")))
+    if raw:
+        return data
+    return json.loads(data.decode())
+
+
+def blob_sha(data: bytes) -> str:
+    """与 git hash-object 相同的 blob sha。"""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+# ---------- 本地收集 ----------
+def read_front_matter(path):
+    txt = open(path, "rb").read().decode("utf-8", "replace")
+    m = re.match(r"---\s*\n(.*?)\n---", txt, re.S)
+    fm = {}
+    if not m:
+        return fm
+    for line in m.group(1).splitlines():
+        if ":" in line and not line.startswith(" "):
+            k, v = line.split(":", 1)
+            fm[k.strip()] = v.strip().strip('"\'')
+    return fm
+
+
+def collect_local(with_logs=False):
+    files = {}
+    for root, _dirs, names in os.walk(SKILLS):
+        for n in names:
+            if n.startswith(".") or n.endswith(".pyc"):
+                continue
+            p = os.path.join(root, n)
+            files["minis/skills/" + os.path.relpath(p, SKILLS)] = p
+    for n in ("GLOBAL.md", "SOUL.md", "SOUL.icon.png"):
+        p = os.path.join(MEM, n)
+        if os.path.exists(p):
+            files["minis/" + n] = p
+    if with_logs:
+        for n in sorted(os.listdir(MEM)):
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", n):
+                files["minis/logs/" + n] = os.path.join(MEM, n)
+    return files
+
+
+def local_skill_names():
+    if not os.path.isdir(SKILLS):
+        return []
+    return sorted(d for d in os.listdir(SKILLS) if os.path.isfile(os.path.join(SKILLS, d, "SKILL.md")))
+
+
+def skill_one_liner(name):
+    fm = read_front_matter(os.path.join(SKILLS, name, "SKILL.md"))
+    desc = fm.get("description", "").strip()
+    if not desc:
+        return ""
+    desc = re.sub(r"\s+", " ", desc)
+    # 优先取「用于…」之前的主句；过长则截断
+    head = re.split(r"用于|当用户|Use when|This skill should be used", desc)[0].strip(" ，,")
+    head = head or desc
+    head = re.split(r"。", head)[0]
+    if len(head) > 70:
+        cut = max(head.rfind(c, 0, 70) for c in "，、；,;、（(")
+        head = head[:cut] if cut >= 24 else head[:69].rstrip("，,、 ")
+        head = head.rstrip("，,、；;（(") + "…"
+    return head.replace("|", "\\|")
+
+
+def build_readme(remote_text):
+    """在保留已有手写描述的前提下，同步技能增删。"""
+    if not remote_text:
+        remote_text = README_HEAD + "".join(
+            "| `%s` | %s |\n" % (n, skill_one_liner(n)) for n in local_skill_names()) + README_TAIL
+        return remote_text
+    names = local_skill_names()
+    lines = remote_text.splitlines(True)
+    out, seen = [], set()
+    for line in lines:
+        m = re.match(r"\|\s*`([^`]+)`\s*\|", line)
+        if not m:
+            out.append(line)
+            continue
+        name = m.group(1)
+        if name in names:
+            seen.add(name)
+            out.append(line if "（已移除）" not in line else line.replace("（已移除）", ""))
+        else:
+            if "（已移除）" in line:
+                out.append(line)
+            else:
+                out.append(line.rstrip("\n").rstrip() + " （已移除）\n")
+    missing = [n for n in names if n not in seen]
+    if missing:
+        idx = None
+        for i, line in enumerate(out):
+            if line.startswith("| `") and i + 1 < len(out) and not out[i + 1].startswith("|"):
+                idx = i + 1
+                break
+        if idx is None:
+            for i, line in enumerate(out):
+                if line.startswith("## 使用"):
+                    idx = i
+                    break
+        if idx is None:
+            idx = len(out)
+        rows = ["| `%s` | %s |\n" % (n, skill_one_liner(n)) for n in missing]
+        out[idx:idx] = rows
+    return "".join(out)
+
+
+# ---------- 差异 ----------
+def remote_map():
+    tree = api("/repos/%s/git/trees/%s?recursive=1" % (REPO, BRANCH))
+    return {x["path"]: x["sha"] for x in tree.get("tree", []) if x["type"] == "blob" and x["path"].startswith("minis/")}
+
+
+def diff_files(with_logs=False):
+    remote = remote_map()
+    local = collect_local(with_logs)
+    remote.pop("minis/README.md", None)  # README 单独处理
+    new, changed = [], []
+    for path, p in sorted(local.items()):
+        data = open(p, "rb").read()
+        sha = blob_sha(data)
+        if path not in remote:
+            new.append((path, p))
+        elif remote[path] != sha:
+            changed.append((path, p))
+    orphan = sorted(set(remote) - set(local))
+    return new, changed, orphan
+
+
+def readme_change(with_logs=False):
+    try:
+        cur = api("/repos/%s/contents/minis/README.md?ref=%s" % (REPO, BRANCH), raw=True).decode("utf-8", "replace")
+    except SystemExit:
+        cur = ""
+    new = build_readme(cur)
+    changed = new != cur
+    return changed, new
+
+
+def cmd_status(with_logs=False):
+    new, changed, orphan = diff_files(with_logs)
+    rchg, _ = readme_change(with_logs)
+    for p, _ in new:
+        print("NEW   " + p)
+    for p, _ in changed:
+        print("DIFF  " + p)
+    for p in orphan:
+        print("ORPHAN(线上独有,不删) " + p)
+    if rchg:
+        print("DIFF  minis/README.md")
+    total = len(new) + len(changed) + (1 if rchg else 0)
+    print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s" % (
+        total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)"))
+    return total
+
+
+def cmd_push(with_logs=False, assume_yes=False):
+    new, changed, orphan = diff_files(with_logs)
+    rchg, readme_text = readme_change(with_logs)
+    items = new + changed
+    if not items and not rchg:
+        print("无差异，无需推送。")
+        return
+    print("将推送 %d 个文件：%s" % (len(items) + (1 if rchg else 0),
+                                ", ".join([p for p, _ in items] + (["minis/README.md"] if rchg else []))))
+    if orphan:
+        print("注意：线上独有（不会删除）：" + ", ".join(orphan))
+    if not assume_yes and sys.stdin.isatty():
+        if input("确认推送? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("已取消。")
+            return
+
+    head = api("/repos/%s/git/ref/heads/%s" % (REPO, BRANCH))["object"]["sha"]
+    entries = []
+    payloads = [(p, open(lp, "rb").read()) for p, lp in items]
+    if rchg:
+        payloads.append(("minis/README.md", readme_text.encode()))
+    for path, data in payloads:
+        blob = api("/repos/%s/git/blobs" % REPO, "POST",
+                   {"content": base64.b64encode(data).decode(), "encoding": "base64"})
+        entries.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    tree = api("/repos/%s/git/trees" % REPO, "POST", {"base_tree": head, "tree": entries})
+    msg = "sync minis: %d file(s) (%s)" % (
+        len(entries), ", ".join(sorted({p.split("/")[2] if p.startswith("minis/skills/") else p.split("/")[1]
+                                       for p, _ in payloads}))[:200])
+    commit = api("/repos/%s/git/commits" % REPO, "POST",
+                 {"message": msg, "tree": tree["sha"], "parents": [head]})
+    api("/repos/%s/git/refs/heads/%s" % (REPO, BRANCH), "PATCH",
+        {"sha": commit["sha"], "force": False})
+    print("COMMIT " + commit["sha"])
+    verify(quiet=True)
+
+
+def verify(quiet=False):
+    remote = remote_map()
+    local = collect_local(False)
+    bad = []
+    for path, p in local.items():
+        if path.startswith("minis/README.md"):
+            continue
+        if remote.get(path) != blob_sha(open(p, "rb").read()):
+            bad.append(path)
+    if "minis/README.md" not in remote:
+        bad.append("minis/README.md")
+    print("校验：线上 minis 文件 %d 个，与本地不一致：%s" % (len(remote), bad if bad else "无"))
+    return not bad
+
+
+def main():
+    args = sys.argv[1:]
+    cmds = [a for a in args if not a.startswith("--")]
+    flags = {a for a in args if a.startswith("--")}
+    cmd = cmds[0] if cmds else "status"
+    with_logs = "--with-logs" in flags
+    if cmd == "status":
+        cmd_status(with_logs)
+    elif cmd == "push":
+        cmd_push(with_logs, "--yes" in flags)
+    elif cmd == "verify":
+        sys.exit(0 if verify() else 1)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
