@@ -30,6 +30,7 @@ minis/
 | `paper-report` | 试卷扫描 + 教师答案 → 可 A4 打印的卷面分析报告：得分结构、逐题对错、错题错因与解法、提分建议 |
 | `skill-creator` | 编写/更新技能的规范指南（含 description 300 字符 / triggers 50 字符上限约定） |
 | `minis-github-sync` | 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库… |
+| `github-api-ops` | 在 iSH 里用 GitHub REST API 读写仓库：列目录、取文件、多文件一次 commit 上传、删除、看提交历史… |
 
 ## 使用
 
