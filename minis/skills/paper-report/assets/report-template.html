@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{卷名}} — 试卷分析</title>
+<style>
+  body{
+    max-width:800px;margin:0 auto;padding:26px 20px 60px;
+    font:15px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:#1a1a1a;background:#fff;
+  }
+  h1{font-size:21px;font-weight:600;margin:0 0 6px;letter-spacing:.01em}
+  .sub{font-size:13px;color:#666;margin:0 0 16px}
+  hr{border:0;border-top:1px solid #111;margin:0 0 14px}
+  h2{font-size:15px;font-weight:600;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #111}
+
+  .info{display:flex;flex-wrap:wrap;gap:4px 26px;font-size:13.5px;color:#333;margin-bottom:14px}
+  .info span b{font-weight:600}
+  .kv{display:flex;flex-wrap:wrap;border:1px solid #ddd;border-radius:3px;overflow:hidden;font-size:13px;margin:10px 0 4px}
+  .kv div{flex:1 1 25%;min-width:130px;padding:8px 10px;border-right:1px solid #eee}
+  .kv div:last-child{border-right:0}
+  .kv .k{display:block;color:#777;font-size:11.5px}
+  .kv .v{font-weight:600;font-size:15px}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px}
+  th,td{padding:6px 8px;text-align:left;border-bottom:1px solid #e3e3e3;vertical-align:middle}
+  th{font-size:12px;font-weight:600;color:#444;border-bottom:1px solid #999;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr.total td{font-weight:600;border-top:1px solid #999;border-bottom:0}
+  .ok{color:#1a7f37}
+  .bad{color:#b42318}
+  .part{color:#8a5a05}
+  .dim{color:#888}
+
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+
+  .q{padding:0 0 14px;margin:0 0 14px;border-bottom:1px dashed #d6d6d6}
+  .q:last-child{border-bottom:0}
+  .qh{font-weight:600;font-size:14.5px;margin-bottom:4px}
+  .qh .meta{font-weight:400;font-size:12px;color:#777;margin-left:8px}
+  .stem{margin:4px 0 8px;line-height:1.9}
+  .opts{color:#555;font-size:13px;margin:4px 0 8px}
+  .row{font-size:13px;margin:3px 0}
+  .row .k{color:#777;display:inline-block;min-width:64px}
+  .note{font-size:13px;color:#333;margin:6px 0 0}
+  .note b{color:#b42318;font-weight:600}
+  .part .note b{color:#8a5a05}
+  .sol{font-size:13.5px;color:#222;margin-top:7px;padding:8px 10px;background:#f7f7f7;border-left:3px solid #999}
+  .sol .lbl{font-weight:600;font-size:12px;color:#333;margin-right:6px}
+  .m{font-family:"Times New Roman",serif;font-style:italic}
+
+  .foot{margin-top:30px;padding-top:10px;border-top:1px solid #ddd;font-size:12px;color:#888;line-height:1.7}
+
+  @page{size:A4;margin:16mm 14mm}
+  @media print{
+    body{max-width:none;padding:0;font-size:10.5pt;color:#000}
+    h1{font-size:17pt}
+    h2{font-size:12pt;margin-top:16pt;page-break-after:avoid}
+    .q{page-break-inside:avoid;break-inside:avoid}
+    table{page-break-inside:avoid;font-size:9pt}
+    .sol{background:#f5f5f5 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .kv div{padding:6px 8px}
+  }
+  @media (max-width:560px){ .kv div{flex:1 1 50%} }
+</style>
+</head>
+<body>
+
+<h1>{{卷名}} · 试卷分析</h1>
+<p class="sub">{{知识范围}} · 全卷 {{N}} 题（{{a}} 单选 / {{b}} 多选 / {{c}} 填空）· 依据原卷作答与教师版答案整理</p>
+<hr>
+
+<div class="info">
+  <span>姓名：<b>{{姓名}}</b></span>
+  <span>班级：<b>{{班级}}</b></span>
+  <span>得分：<b>{{得分}} / {{满分}}</b></span>
+  <span>正确率：<b>{{百分比}}</b></span>
+</div>
+
+<div class="kv">
+  <div><span class="k">单选题</span><span class="v">{{x}} / {{y}}</span></div>
+  <div><span class="k">多选题</span><span class="v">{{x}} / {{y}}</span></div>
+  <div><span class="k">填空题</span><span class="v">{{x}} / {{y}}</span></div>
+  <!-- 三格即可；不要加第四格重复总分，会换行难读 -->
+</div>
+
+<h2>一、总体判断</h2>
+<!-- 3–5 句：会做的是哪些（点名题号）、失分分几类（细节收尾 / 概念精度 / 基础工具）、有没有异常信号（如连错区间） -->
+
+<h2>二、逐题明细</h2>
+<table>
+  <thead><tr><th>题号</th><th>考点</th><th>正确答案</th><th>作答</th><th>判定</th><th class="num">得分</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>{{考点}}</td><td>{{答案}}</td><td>{{作答}}</td><td class="ok">正确</td><td class="num">5</td></tr>
+    <tr><td>2</td><td>{{考点}}</td><td>{{答案}}</td><td>{{作答}}</td><td class="bad">错误</td><td class="num">0</td></tr>
+    <!-- 判定用 ok / bad / part 三个颜色类 -->
+    <tr class="total"><td colspan="5">合计</td><td class="num">{{总分}}</td></tr>
+  </tbody>
+</table>
+<p class="dim" style="font-size:12px">计分方式：{{单选 x 分、多选 x 分（漏选记 x 分）、填空 x 分}}</p>
+
+<h2>三、错题逐题分析</h2>
+
+<div class="q">
+  <div class="qh">第 {{n}} 题<span class="meta">{{题型}} · {{分值}} 分 · {{得分}} 分</span></div>
+  <div class="stem">{{题干，数学用 Unicode + sub/sup}}</div>
+  <div class="opts">A. …　　B. …　　C. …　　D. …</div>
+  <div class="row"><span class="k">正确答案</span>{{答案}}　　<span class="k">你的答案</span><span class="bad">{{作答}}</span></div>
+  <div class="note"><b>错因：</b>{{具体到动作的错因}}</div>
+  <div class="sol"><span class="lbl">解法</span>{{完整解法，关键中间结果写出来}}</div>
+</div>
+
+<h2>四、模块得分</h2>
+<table>
+  <thead><tr><th>模块</th><th>涉及题目</th><th class="num">满分</th><th class="num">得分</th><th class="num">得分率</th></tr></thead>
+  <tbody>
+    <tr><td>{{模块}}</td><td>{{题号}}</td><td class="num">{{满分}}</td><td class="num">{{得分}}</td><td class="num">{{率}}</td></tr>
+    <tr class="total"><td>合计</td><td>{{N}} 题</td><td class="num">{{满分}}</td><td class="num">{{得分}}</td><td class="num">{{率}}</td></tr>
+  </tbody>
+</table>
+<!-- 表后一句结论：哪个模块最稳、哪个最弱、弱的里面有多少是基础题 -->
+
+<h2>五、下一步建议</h2>
+<ol>
+  <li><b>{{一句话标题}}。</b>{{做什么 + 做几道 + 几天内 + 固定动作}}</li>
+</ol>
+
+<div class="foot">
+  数据来源：{{原卷扫描件（学生作答 + 批阅）}}、{{教师版解析来源}}。<br>
+  {{若有个别答案为自己推导，在此注明"按题干推导所得，教师版公式为图片未逐字核对"}}<br>
+  报告生成于 {{YYYY-MM-DD}}。
+</div>
+
+</body>
+</html>

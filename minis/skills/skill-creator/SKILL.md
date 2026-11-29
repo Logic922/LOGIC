@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-version: 2.1.0
+version: 2.2.0
 description: Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends the agent's capabilities with specialized knowledge, workflows, or tool integrations.
 ---
 
@@ -47,7 +47,7 @@ Every skill consists of a required SKILL.md file and optional bundled resources:
 ```
 skill-name/
 ├── SKILL.md (required)
-│   ├── YAML frontmatter (name + description required)
+│   ├── YAML frontmatter (name + description required, triggers optional)
 │   └── Markdown instructions
 └── Bundled Resources (optional)
     ├── scripts/       - Executable code
@@ -58,7 +58,16 @@ skill-name/
 #### SKILL.md Frontmatter
 
 - `name` (required): The skill name
-- `description` (required): What the skill does and when to trigger it. Be comprehensive—this is the primary triggering mechanism.
+- `description` (required): What the skill does and when to trigger it. Be comprehensive—this is the primary triggering mechanism. Only the first **300 characters** reach the model's skill list (cut at a punctuation mark where possible), so put the most important "when to use" words first.
+- `triggers` (optional): Short trigger words or scenarios shown to the model next to the description, at most **50 characters** in total (extra items are dropped). Write it as a comma-separated string or a YAML list:
+
+```yaml
+triggers: invoice, receipt, 发票, 报销
+# or
+triggers:
+  - invoice
+  - 发票
+```
 
 #### SKILL.md Body
 
@@ -82,7 +91,7 @@ Skills use three loading levels:
 ### Writing the SKILL.md
 
 - Use imperative/infinitive form
-- `description` field should include all "when to use" triggers (body is loaded after triggering)
+- `description` field should include all "when to use" triggers (body is loaded after triggering); keep it within 300 characters and move short keywords into `triggers` (≤ 50 characters)
 - Only add context the agent doesn't already have
 - Prefer concise examples over verbose explanations
 - Keep essential workflow in SKILL.md; move detailed reference material to separate files

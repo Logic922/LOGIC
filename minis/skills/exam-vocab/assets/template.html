@@ -24,9 +24,9 @@ body{margin:0;background:var(--bg);color:var(--fg);
 header{position:sticky;top:0;z-index:30;background:var(--bg2);border-bottom:1px solid var(--line);
   padding-top:env(safe-area-inset-top)}
 .bar1{display:flex;align-items:center;gap:8px;padding:10px 14px 4px}
-.title{font-weight:700;font-size:16px;letter-spacing:.3px}
+.title{font-weight:700;font-size:16px;letter-spacing:.3px;min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title small{font-weight:400;color:var(--dim);font-size:12px;margin-left:6px}
-.cnt{color:var(--dim);font-size:12px;margin-left:auto}
+.cnt{color:var(--dim);font-size:12px;margin-left:auto;flex:0 0 auto;white-space:nowrap}
 .btn{border:1px solid var(--line);background:var(--bg3);color:var(--fg);border-radius:8px;
   padding:5px 9px;font-size:12px;cursor:pointer;font-family:inherit}
 .btn:active{transform:scale(.96)}
@@ -74,6 +74,8 @@ main{padding:6px 0 40px}
   margin:20px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
 .passage p{margin:0 0 10px;font-size:14.5px;line-height:1.75;color:var(--fg)}
 .passage p.opt{color:var(--dim);font-size:13px}
+.passage p.para{margin:0 0 12px}
+.passage h2+p.para{margin-top:2px}
 .hw{color:var(--green);border-bottom:1px solid rgba(158,206,106,.45);cursor:pointer}
 .hw.hit{background:rgba(224,175,104,.25);border-radius:3px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--bg2);
@@ -229,32 +231,32 @@ function render(){
 }
 
 /* ---------- 原文 ---------- */
+/* 强制约束：原文必须按原件换行显示（每行一个 <br>），空行 = 段落分隔 */
 function renderSrc(items){
   const hit = new Set(items.map(w=>w.w.toLowerCase()));
   let html = '';
   DATA.sections.forEach(s=>{
     html += `<h2>${esc(s.title)}</h2>`;
-    let txt = esc(s.text);
-    // wrap words present in dictionary list of this section
-    const ws = [...s.words].sort((a,b)=>b.w.length-a.w.length);
-    const alts = ws.map(w=>{
-      const base = w.w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-      return (w.w.includes(' ') ? base : base + '(?:s|es|ed|ing|d)?');
-    }).join('|');
-    if(alts){
-      try{
-        const re = new RegExp('(?<![A-Za-z])(' + alts + ')(?![a-z])','gi');
-        txt = txt.replace(re, m=>{
-          const low = m.toLowerCase();
-          const found = ws.find(w=>low === w.w.toLowerCase() || low === w.w.toLowerCase()+'s' || low.startsWith(w.w.toLowerCase()));
-          if(!found) return m;
-          const cls = hit.has(found.w.toLowerCase()) ? 'hw hit' : 'hw';
-          return `<span class="${cls}" data-w="${esc(found.w)}">${m}</span>`;
-        });
-      }catch(err){}
-    }
-    txt = txt.replace(/(\d+\.\s[A-D]\.)/g, '<br>$1');
-    html += `<p>${txt}</p>`;
+    const dict = new Map();
+    s.words.forEach(w=>dict.set(w.w.toLowerCase(), w));
+    const forms = t => { const b=t.toLowerCase(); return [b, b.replace(/es$/,''), b.replace(/s$/,''), b.replace(/ed$/,''), b.replace(/d$/,''), b.replace(/ing$/,''), b.replace(/ing$/,'e')]; };
+    const mark = txt => txt.replace(/[A-Za-z][A-Za-z'\u2019-]*/g, m=>{
+      let found = null;
+      for(const c of forms(m)){ const f = dict.get(c); if(f){ found=f; break; } }
+      if(!found) return m;
+      const cls = hit.has(found.w.toLowerCase()) ? 'hw hit' : 'hw';
+      return `<span class="${cls}" data-w="${esc(found.w)}">${m}</span>`;
+    });
+    const lines = (s.lines && s.lines.length) ? s.lines.map(x=>x[1])
+                : String(s.text||'').split('\n');
+    let block = '';
+    const flush = ()=>{ if(block){ html += `<p class="para">${block}</p>`; block = ''; } };
+    lines.forEach(t=>{
+      if(!t || !t.trim()){ flush(); return; }          // 原件空行 = 分段
+      const x = mark(esc(t));
+      block += (block ? '<br>' : '') + x;              // 原件换行 = <br>
+    });
+    flush();
   });
   $('#src').innerHTML = html;
 }
