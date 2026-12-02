@@ -53,7 +53,7 @@ body{
 /* ---------- 应用 ---------- */
 .app{
   position:fixed;inset:0;display:grid;overflow:hidden;
-  grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-rows:auto minmax(0,1fr) auto auto;
   max-width:820px;margin:0 auto;
 }
 .app:focus{outline:none}
@@ -116,6 +116,9 @@ body{
 .details .p{color:var(--c4);word-break:break-all}
 .details .d{color:var(--fg)}
 .details .hint{color:var(--faint);margin-top:4px}
+.details .docbody{margin-top:5px}
+.details .docbody p{margin:0 0 5px;color:var(--dim);line-height:1.55}
+.details .docbody p:first-child{color:var(--fg)}
 
 /* 底栏 */
 .statusbar{
@@ -128,6 +131,34 @@ body{
   border-radius:2px;padding:0 3px}
 .statusbar .keyhint{color:var(--c6);font-size:11px;min-width:0;overflow:hidden}
 .statusbar .pos{color:var(--faint);white-space:nowrap}
+
+/* 列表末尾的致谢（可展开） */
+.list-credits{
+  padding:18px 0 14px;color:var(--faint);font-size:10px;line-height:1.7;
+  user-select:none;
+}
+.list-credits>summary{
+  list-style:none;cursor:pointer;color:var(--dim);letter-spacing:.08em;
+  display:flex;align-items:center;gap:.9ch;outline:none;
+}
+.list-credits>summary::-webkit-details-marker{display:none}
+.list-credits>summary::before{content:'▸';color:var(--faint)}
+.list-credits[open]>summary::before{content:'▾'}
+.list-credits p{margin:7px 0 0}
+@media (max-width:640px){
+  .list-credits{font-size:9.5px;line-height:1.65;padding:14px 0 12px}
+}
+
+/* 底栏许可行 */
+.legal{
+  display:flex;align-items:center;justify-content:flex-end;gap:1.2ch;
+  height:17px;padding:0 18px;background:var(--bg);
+  color:var(--faint);font-size:10px;line-height:1;user-select:none;
+}
+.legal a{color:inherit;text-decoration:none;border-bottom:1px dotted #3a4750}
+.legal a:hover{color:var(--dim)}
+.legal .sep{opacity:.45}
+@media (max-width:640px){ .legal{padding:0 12px;height:16px;font-size:9.5px} }
 
 @media (max-width:640px){
   .head{padding:10px 12px 0}
@@ -170,6 +201,12 @@ body{
 
   <div class="rule" id="rule"></div>
   <div class="details" id="details"></div>
+
+  <div class="legal">
+    <span>© 2026 Logic922</span><span class="sep">·</span>
+    <span>GNU GPL v3.0</span><span class="sep">·</span>
+    <a href="https://github.com/Logic922/LOGIC/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>
+  </div>
 
   <div class="statusbar">
     <span class="keys">
@@ -226,6 +263,7 @@ const DB = [
 let openSet = { 0: true, 1: true, 2: true };   // 允许多个展开：大型项目 + 学校相关 + 学习资源
 let openSub = { '2:0': true };       // 学习资源默认展开物理，键为 group:sub
 let focus = 0;               // 扁平列表中的焦点
+let creditsOpen = false;     // 列表末尾致谢的展开状态
 let flat = [];        // [{type:'app',g}|{type:'sub',g,s}|{type:'item',g,s,r}]
 
 const menuEl = document.getElementById('menu');
@@ -292,10 +330,18 @@ function render(){
               '<span class="ar"></span>' +
               '<span class="nm">'+esc(x.n)+'</span>' +
               '<span class="meta">'+esc(x.s||'')+'</span>' +
-              '<span class="desc">'+esc(x.d)+'</span></div>';
+              '<span class="desc">'+esc(x.d||'')+'</span></div>';
     }
   }
-  menuEl.innerHTML = html;
+  menuEl.innerHTML = html +
+    '<details class="list-credits"'+(creditsOpen?' open':'')+'>' +
+      '<summary>致谢</summary>' +
+      '<p>光标拖尾：交互效果受 kitty 终端（GPL-3.0）的 cursor trail 启发，本实现为独立编写的 Canvas 版本，未使用其源码。</p>' +
+      '<p>界面布局与交互：灵感来自 NyxNiri 项目（现名 Nyxuri）。</p>' +
+      '<p>配色：取自 shorin 的 Arch / Niri 配置里的 kitty 主题，色板由 matugen 生成。</p>' +
+    '</details>';
+  var lc = menuEl.querySelector('.list-credits');
+  if (lc) lc.addEventListener('toggle', function(){ creditsOpen = lc.open; });
   renderDetails();
   var total = DB.reduce(function(a,g){ return a + g.items.length; }, 0);
   posEl.textContent = (focus+1) + '/' + flat.length;
@@ -335,6 +381,12 @@ function renderDetails(){
       '<div class="hint">↵ 展开 / 收起　← 返回上级</div>';
   } else {
     var x = itemsOf(it.g, it.s)[it.r];
+    if (x.t === 'doc'){
+      detEl.innerHTML =
+        '<div><span class="k">doc    </span><span class="d">'+esc(x.n)+'</span></div>' +
+        '<div class="docbody">'+(x.body||['（还没写）']).map(function(t){return '<p>'+esc(t)+'</p>';}).join('')+'</div>';
+      return;
+    }
     detEl.innerHTML =
       '<div><span class="k">file   </span><span class="d">'+esc(x.n)+'</span>' +
         '<span class="k">   size </span><span class="d">'+esc(x.s||'—')+'</span></div>' +
@@ -363,6 +415,7 @@ function openItem(){
     return;
   }
   var x = itemsOf(it.g, it.s)[it.r];
+  if (x.t === 'doc' || !x.u) return;
   if (x.same){ location.href = x.u; return; }
   window.open(x.u, '_blank', 'noopener');
 }
@@ -463,6 +516,8 @@ function onKey(e){
   if (e.__miniKey) return;
   e.__miniKey = 1;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  /* 焦点在列表末尾的致谢 summary 上时，交给浏览器原生展开/收起 */
+  if (e.target && e.target.closest && e.target.closest('.list-credits')) return;
   const k = e.key || '', code = e.keyCode || 0;
 
   if (keyEl){
@@ -503,7 +558,10 @@ document.addEventListener('keydown', onKey, true);
 
 const appEl = document.querySelector('.app');
 try { appEl.focus({preventScroll:true}); } catch(_) { appEl.focus(); }
-window.addEventListener('click', function(){ try{ appEl.focus({preventScroll:true}); }catch(_){} }, true);
+window.addEventListener('click', function(e){
+  if (e.target && e.target.closest && e.target.closest('.list-credits')) return;
+  try{ appEl.focus({preventScroll:true}); }catch(_){}
+}, true);
 
 /* ---------------- 启动动画（JS 驱动，真实 arch 日志） ---------------- */
 let skipBoot = null;

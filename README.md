@@ -123,3 +123,21 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 - 代码以实用为主，注释是给自己看的，不保证对外可读性。
 - 学习资源里的 `.html` 多为一次性作品，数值与题意对齐某个具体题目，泛用性有限。
 - `minis/skills` 里的经验条目多来自实际踩坑，换环境未必复现。
+
+---
+
+## 许可
+
+Copyright (C) 2026 Logic922
+
+本仓库以 **GNU General Public License v3.0** 发布，许可证全文见 [LICENSE](LICENSE)。
+你可以自由地使用、修改、再发布，但衍生作品必须以同样的许可证公开其源码。
+
+## 致谢
+
+- 光标拖尾的交互效果受 [kitty](https://github.com/kovidgoyal/kitty) 终端（GPL-3.0）
+  的 cursor trail 启发，本实现为独立编写的 Canvas 版本，未使用其源码。
+- 界面的终端式布局与交互方式，灵感来自 NyxNiri 项目（现名 Nyxuri）。
+- 深色配色取自 shorin 的 Arch / Niri 配置
+  （[Shorin-ArchLinux-Guide](https://github.com/SHORiN-KiWATA/Shorin-ArchLinux-Guide)）
+  里的 kitty 主题，色板由 matugen 生成。
