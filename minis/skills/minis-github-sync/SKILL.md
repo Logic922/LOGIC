@@ -27,7 +27,7 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 ├── 物理/模拟动画/<slug>/index.html
 ├── 化学/模拟动画/<slug>/index.html
 ├── 语文/注音背诵/<slug>/index.html
-├── 英语/默写单|生词表|…
+├── 英语/              # 仅本地，永不上传
 └── 数学/配图|试卷分析/…
 ```
 
