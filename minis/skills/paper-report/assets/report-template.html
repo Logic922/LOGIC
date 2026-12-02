@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{卷名}} — 试卷分析</title>
 <style>
+  @font-face{font-family:'FZSJ-YANZQKS';src:url('minis://shared/fonts/FZSJ-YANZQKS.woff2') format('woff2');font-display:swap}
   body{
     max-width:800px;margin:0 auto;padding:26px 20px 60px;
-    font:15px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font:15px/1.75 'FZSJ-YANZQKS','Songti SC',-apple-system,BlinkMacSystemFont,"PingFang SC",serif;
     color:#1a1a1a;background:#fff;
   }
   h1{font-size:21px;font-weight:600;margin:0 0 6px;letter-spacing:.01em}
@@ -52,6 +53,11 @@
   .sol .lbl{font-weight:600;font-size:12px;color:#333;margin-right:6px}
   .m{font-family:"Times New Roman",serif;font-style:italic}
 
+  /* 配图：内嵌 SVG，紧跟对应错题；一张图一个 .fig，图注放 .cap */
+  .fig{margin:12px 0 4px;padding:8px 0 2px;border-top:1px solid #eee;border-bottom:1px solid #eee}
+  .cap{font-size:12px;color:#777;text-align:center;margin:2px 0 6px}
+  .warn{background:#fdf6e3;border-left:3px solid #8a5a05;padding:9px 11px;font-size:13.5px;margin:12px 0}
+
   .foot{margin-top:30px;padding-top:10px;border-top:1px solid #ddd;font-size:12px;color:#888;line-height:1.7}
 
   @page{size:A4;margin:16mm 14mm}
@@ -62,6 +68,7 @@
     .q{page-break-inside:avoid;break-inside:avoid}
     table{page-break-inside:avoid;font-size:9pt}
     .sol{background:#f5f5f5 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .fig{page-break-inside:avoid}
     .kv div{padding:6px 8px}
   }
   @media (max-width:560px){ .kv div{flex:1 1 50%} }

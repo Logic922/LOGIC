@@ -1,8 +1,8 @@
 ---
 name: minis-github-sync
-version: 1.0.0
-description: 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库（默认 Logic922/LOGIC 的 minis/ 目录），并检查本地与线上差异。用于「同步技能到仓库」「备份 minis 配置」「更新 github 仓库」「把 skill 推上去」「看看仓库和本地差什么」等请求。
-triggers: 同步仓库,备份minis,更新github,推送技能
+version: 1.1.0
+description: 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库（默认 Logic922/LOGIC 的 minis/ 目录），并把 /var/minis/shared/教学资源/ 同步到仓库 projects/学习资源/（即个人主页展示的教学资源），同时检查本地与线上差异。用于「同步技能到仓库」「备份 minis 配置」「更新 github 仓库」「把 skill 推上去」「同步教学资源/教学制作」「看看仓库和本地差什么」等请求。
+triggers: 同步仓库,备份minis,更新github,推送技能,同步教学资源
 ---
 
 # Minis 配置同步（minis-github-sync）
@@ -12,14 +12,32 @@ triggers: 同步仓库,备份minis,更新github,推送技能
 
 ## 一、明确的目标形态
 
+一次同步覆盖两块内容：
+
 ```
-minis/
+minis/                                  # ← /var/minis/skills + memory
 ├── GLOBAL.md          # /var/minis/memory/GLOBAL.md
 ├── SOUL.md            # /var/minis/memory/SOUL.md
 ├── SOUL.icon.png      # /var/minis/memory/SOUL.icon.png
 ├── README.md          # 技能清单（脚本维护，手写描述保留）
 └── skills/<name>/…    # /var/minis/skills/ 整目录镜像（SKILL.md + scripts/ + assets/ + references/）
+
+projects/学习资源/                      # ← /var/minis/shared/教学资源/ 整目录镜像
+├── README.md          # 学科目录说明（本地维护，随同步上传）
+├── 物理/模拟动画/<slug>/index.html
+├── 化学/模拟动画/<slug>/index.html
+├── 语文/注音背诵/<slug>/index.html
+├── 英语/默写单|生词表|…
+└── 数学/配图|试卷分析/…
 ```
+
+**教学资源是「本地目录 = 线上目录」一一镜像**：本地 `/var/minis/shared/教学资源/物理/模拟动画/x/index.html`
+对应线上 `projects/学习资源/物理/模拟动画/x/index.html`，主页链接即指向后者。所以
+改完产物直接 `sync.py push` 就完成发布，不需要另走一次上传。
+
+- 教学资源默认参与同步；只想推技能时加 `--no-teach`。
+- 跳过 `.pyc/.tmp/.bak/.log/.swp/*~` 与隐藏文件。
+- 线上独有（本地已删）的教学资源文件同样只报告、不自动删。
 
 - 仓库与分支默认取环境变量 `MINIS_SYNC_REPO` / `MINIS_SYNC_BRANCH`，未设则 `Logic922/LOGIC` / `main`。
 - 凭据只用环境变量 `GITHUB_PAT`（变量名就是它，不要去找 GH_PAT/GITHUB_TOKEN）。**绝不把 token 写进脚本或命令行参数。**
@@ -28,7 +46,8 @@ minis/
 ## 二、标准流程（用脚本，别手搓）
 
 ```sh
-python3 /var/minis/skills/minis-github-sync/scripts/sync.py status   # 只看差异
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py status            # 只看差异（含教学资源）
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py status --no-teach # 只看技能/人格差异
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异（推送前必须拿到用户确认）
 ```
 
@@ -37,8 +56,9 @@ python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异
 1. `GET /repos/{repo}/git/trees/{branch}?recursive=1` 拿线上 `minis/**` 的 blob sha；
 2. 本地用 `git hash-object` 算 blob sha（**与 GitHub 同一算法，是内容哈希，比 md5/size 可靠**）；
 3. 三分：`NEW`（本地新增）、`DIFF`（内容变化）、`ORPHAN`（线上有、本地已删）；
-4. 有差异才推：逐个 `POST /git/blobs`（base64）→ `POST /git/trees`（`base_tree` = 当前 head 的 tree）→ `POST /git/commits` → `PATCH /git/refs/heads/{branch}`；
-5. 推完重新拉树，逐文件比对 sha，输出「线上文件数 N / 不一致 [ ]」。
+4. 差异路径前缀两套：`minis/…` 与 `projects/学习资源/…`，同一 commit 推完；
+5. 有差异才推：逐个 `POST /git/blobs`（base64）→ `POST /git/trees`（`base_tree` = 当前 head 的 tree）→ `POST /git/commits` → `PATCH /git/refs/heads/{branch}`；
+6. 推完重新拉树，逐文件比对 sha，输出「线上文件数 N / 不一致 [ ]」。
 
 ## 三、硬性纪律（每条都踩过坑）
 
@@ -70,5 +90,6 @@ skills 有增删时脚本会自动重写 README 再一起提交。
 - [ ] 本地每个 SKILL.md 的 frontmatter 合法（description ≤300 字符、triggers ≤50 字符）
 - [ ] 没有把 token、密码、PAT 写进任何提交内容
 - [ ] 没有把临时产物（/tmp 下、workspace 里的中间文件）混进 skills
+- [ ] 教学资源目录里没有混入调试图/临时帧/备份文件（脚本按扩展名过滤，但定稿前自己看一眼）
 - [ ] 推送后 sha 校验全过
 - [ ] 删除/改动结构的操作已获用户确认

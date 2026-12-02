@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Minis 配置同步：把 /var/minis 的技能库与人格文件备份到 GitHub 仓库的 minis/ 目录。
+"""Minis 配置同步：把 /var/minis 的技能库、人格文件与教学制作资源备份到 GitHub 仓库。
+
+- 技能/人格 → 仓库 `minis/`
+- 教学资源（`/var/minis/shared/教学资源/`）→ 仓库 `projects/学习资源/`（即个人主页展示的那份）
 
 用法:
-    python3 sync.py status [--with-logs]        # 只看差异
-    python3 sync.py push   [--with-logs] [--yes] # 提交差异（--yes 跳过确认提示）
-    python3 sync.py verify                       # 只校验线上与本地 sha 是否一致
+    python3 sync.py status [--with-logs] [--no-teach]   # 只看差异
+    python3 sync.py push   [--with-logs] [--no-teach] [--yes] # 提交差异（--yes 跳过确认提示）
+    python3 sync.py verify [--no-teach]                 # 只校验线上与本地 sha 是否一致
 
 凭据: 环境变量 GITHUB_PAT（必需）。仓库: MINIS_SYNC_REPO（默认 Logic922/LOGIC）、
 MINIS_SYNC_BRANCH（默认 main）。不依赖 git 命令，blob sha 由 hashlib 计算。
@@ -20,6 +23,11 @@ import urllib.request
 
 SKILLS = "/var/minis/skills"
 MEM = "/var/minis/memory"
+TEACH = "/var/minis/shared/教学资源"
+TEACH_PREFIX = "projects/学习资源/"
+SYNC_PREFIXES = ("minis/", TEACH_PREFIX)
+# 教学资源里不该上线上站点的东西
+TEACH_SKIP_EXT = (".pyc", ".tmp", ".bak", ".log", ".swp", ".db", ".sqlite", "~")
 REPO = os.environ.get("MINIS_SYNC_REPO") or "Logic922/LOGIC"
 BRANCH = os.environ.get("MINIS_SYNC_BRANCH") or "main"
 TOKEN = os.environ.get("GITHUB_PAT", "")
@@ -97,7 +105,7 @@ def read_front_matter(path):
     return fm
 
 
-def collect_local(with_logs=False):
+def collect_local(with_logs=False, with_teach=True):
     files = {}
     for root, _dirs, names in os.walk(SKILLS):
         for n in names:
@@ -113,6 +121,14 @@ def collect_local(with_logs=False):
         for n in sorted(os.listdir(MEM)):
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", n):
                 files["minis/logs/" + n] = os.path.join(MEM, n)
+    if with_teach and os.path.isdir(TEACH):
+        for root, dirs, names in os.walk(TEACH):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for n in names:
+                if n.startswith(".") or n.endswith(TEACH_SKIP_EXT):
+                    continue
+                p = os.path.join(root, n)
+                files[TEACH_PREFIX + os.path.relpath(p, TEACH)] = p
     return files
 
 
@@ -184,12 +200,13 @@ def build_readme(remote_text):
 # ---------- 差异 ----------
 def remote_map():
     tree = api("/repos/%s/git/trees/%s?recursive=1" % (REPO, BRANCH))
-    return {x["path"]: x["sha"] for x in tree.get("tree", []) if x["type"] == "blob" and x["path"].startswith("minis/")}
+    return {x["path"]: x["sha"] for x in tree.get("tree", [])
+            if x["type"] == "blob" and x["path"].startswith(SYNC_PREFIXES)}
 
 
-def diff_files(with_logs=False):
+def diff_files(with_logs=False, with_teach=True):
     remote = remote_map()
-    local = collect_local(with_logs)
+    local = collect_local(with_logs, with_teach)
     remote.pop("minis/README.md", None)  # README 单独处理
     new, changed = [], []
     for path, p in sorted(local.items()):
@@ -213,8 +230,8 @@ def readme_change(with_logs=False):
     return changed, new
 
 
-def cmd_status(with_logs=False):
-    new, changed, orphan = diff_files(with_logs)
+def cmd_status(with_logs=False, with_teach=True):
+    new, changed, orphan = diff_files(with_logs, with_teach)
     rchg, _ = readme_change(with_logs)
     for p, _ in new:
         print("NEW   " + p)
@@ -225,13 +242,14 @@ def cmd_status(with_logs=False):
     if rchg:
         print("DIFF  minis/README.md")
     total = len(new) + len(changed) + (1 if rchg else 0)
-    print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s" % (
-        total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)"))
+    print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s%s" % (
+        total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)",
+        "" if with_teach else "；教学资源未包含"))
     return total
 
 
-def cmd_push(with_logs=False, assume_yes=False):
-    new, changed, orphan = diff_files(with_logs)
+def cmd_push(with_logs=False, assume_yes=False, with_teach=True):
+    new, changed, orphan = diff_files(with_logs, with_teach)
     rchg, readme_text = readme_change(with_logs)
     items = new + changed
     if not items and not rchg:
@@ -267,9 +285,9 @@ def cmd_push(with_logs=False, assume_yes=False):
     verify(quiet=True)
 
 
-def verify(quiet=False):
+def verify(quiet=False, with_teach=True):
     remote = remote_map()
-    local = collect_local(False)
+    local = collect_local(False, with_teach)
     bad = []
     for path, p in local.items():
         if path.startswith("minis/README.md"):
@@ -278,7 +296,7 @@ def verify(quiet=False):
             bad.append(path)
     if "minis/README.md" not in remote:
         bad.append("minis/README.md")
-    print("校验：线上 minis 文件 %d 个，与本地不一致：%s" % (len(remote), bad if bad else "无"))
+    print("校验：线上 minis + 教学资源文件 %d 个，与本地不一致：%s" % (len(remote), bad if bad else "无"))
     return not bad
 
 
@@ -288,12 +306,13 @@ def main():
     flags = {a for a in args if a.startswith("--")}
     cmd = cmds[0] if cmds else "status"
     with_logs = "--with-logs" in flags
+    with_teach = "--no-teach" not in flags
     if cmd == "status":
-        cmd_status(with_logs)
+        cmd_status(with_logs, with_teach)
     elif cmd == "push":
-        cmd_push(with_logs, "--yes" in flags)
+        cmd_push(with_logs, "--yes" in flags, with_teach)
     elif cmd == "verify":
-        sys.exit(0 if verify() else 1)
+        sys.exit(0 if verify(False, with_teach) else 1)
     else:
         sys.exit(__doc__)
 

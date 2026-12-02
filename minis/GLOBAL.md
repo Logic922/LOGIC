@@ -103,3 +103,12 @@
 - **无明确要求不要跑 `weasyprint` / reportlab / 任何 PDF 渲染**：多一道转换就是多一份等待、多一堆中间文件和字体坑，用户没要就是浪费。
 - 只有用户说"要 PDF / 导出 PDF / 发 PDF 给别人"时才生成 PDF，且生成后不要再额外渲染 PNG 预览。
 - 交付物给 `minis://` 链接即可，不要在主对话里贴 PDF 页数、渲染截图之类的过程信息。
+
+## 12. 报告类文档汉字默认字体：FZSJ-YANZQKS 楷体（2026-12-01 用户明令）
+- **凡报告类 HTML/Word/PDF 交付（试卷解析、试卷分析报告、背诵解析、生词表、默写单、错题分析等），无特殊风格要求时，汉字正文一律用 `FZSJ-YANZQKS`**（方正手迹楷体系，手写楷书）。需要宋体/黑体等特殊风格时才换。
+- 字体文件（已从用户设备导出 PDF 反取全部字形，6763 个 GB2312 汉字 + 682 符号 + ASCII，共 7514 字形，upem 1000，name 家族名 `FZSJ-YANZQKS`）：
+  - `/var/minis/shared/fonts/FZSJ-YANZQKS.ttf`（6.7 MB，安装/Word 用）
+  - `/var/minis/shared/fonts/FZSJ-YANZQKS.woff2`（3.3 MB，网页 @font-face 用）
+- 单文件 HTML 用法：`@font-face{font-family:'FZSJ-YANZQKS';src:url('minis://shared/fonts/FZSJ-YANZQKS.woff2') format('woff2')}`，`body{font-family:'FZSJ-YANZQKS',serif}`。对外分发需自包含时再按用字子集化 base64（字体大，非必要不做）。
+- 缺字（字体确实没有的 30 个符号）：`　・±÷√≈≠≤≥°℃￠￡‰§№★○●◆□※→①②③ⅠⅡⅢ￣`，遇到时单独指定回退字体（如 `font-family:'FZSJ-YANZQKS','Songti SC',serif`）。
+- **版权**：方正手迹为商业字库，仅作本地排版参考，不要上传到公开仓库/Pages/分享链接。

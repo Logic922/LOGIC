@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{篇名}} · 注音背诵版</title>
+<style>
+*{box-sizing:border-box}
+/* 字体路径：文件放在 /var/minis/shared/ 根目录时用相对 'fonts/...'；
+   放在 workspace / attachments 时改成 url('minis://shared/fonts/FZSJ-YANZQKS.woff2')，否则 404 */
+@font-face{font-family:'FZSJ-YANZQKS';src:url('fonts/FZSJ-YANZQKS.woff2') format('woff2');
+ font-weight:normal;font-style:normal;font-display:swap}
+@page{size:A4;margin:16mm 15mm 14mm}
+html,body{background:#fff;color:#1a1a1a}
+body{margin:0 auto;max-width:780px;padding:26px 22px 56px;
+ font-family:'FZSJ-YANZQKS',"Songti SC","Noto Serif CJK SC",serif;font-size:17px;line-height:2.1}
+h1{font-size:21px;margin:0 0 6px;font-weight:600;letter-spacing:.02em}
+.sub{font-size:12.5px;color:#666;margin:0 0 6px;line-height:1.75;
+ font-family:'FZSJ-YANZQKS',"Songti SC",serif}
+.sub .ln{color:#1f6b4a;font-weight:600}
+h2{font-size:13.5px;font-family:'FZSJ-YANZQKS',"Songti SC",serif;color:#20536b;
+ margin:24px 0 10px;padding-bottom:5px;border-bottom:1px solid #d9e1e5;
+ letter-spacing:.06em;font-weight:600}
+h2 span{color:#8a9aa3;font-weight:400;letter-spacing:0;margin-left:8px;font-size:12px}
+.unit{margin:0 0 14px;break-inside:avoid}
+.src{margin:0;text-indent:2em;line-height:2.45;letter-spacing:.01em}
+ruby{ruby-position:over}
+rt{font-family:ui-sans-serif,-apple-system,"Helvetica Neue",sans-serif;font-size:.5em;color:#b03a2e;font-weight:400}
+.ex{font-size:13.5px;color:#4a4a4a;line-height:1.85;margin:3px 0 0 2em;
+ font-family:'FZSJ-YANZQKS',"Songti SC",serif}
+.ex b{color:#111;font-weight:600}
+.ex em{font-style:normal;color:#1f6b4a}
+.chain{font-size:14px;line-height:2;font-family:'FZSJ-YANZQKS',"Songti SC",serif;
+ background:#f7f9fa;border-left:3px solid #c9d8de;padding:12px 16px;margin:6px 0 0;color:#333}
+.chain span{color:#b03a2e}
+table{width:100%;border-collapse:collapse;font-size:13.5px;
+ font-family:'FZSJ-YANZQKS',"Songti SC",serif}
+th,td{border-bottom:1px solid #e2e6e8;padding:6px 8px;text-align:left;line-height:1.7}
+th{background:#f4f7f8;color:#20536b;font-weight:600;font-size:12.5px}
+td:first-child{width:26%;font-weight:600;color:#111}
+td.py{width:20%;color:#b03a2e;font-family:ui-sans-serif,-apple-system,"Helvetica Neue",sans-serif}
+.plain{font-size:16.5px;line-height:2.3;text-indent:2em;margin:0;color:#222}
+.tip{font-size:12.5px;color:#777;margin:6px 0 0;font-family:'FZSJ-YANZQKS',"Songti SC",serif}
+@media print{
+ html,body{background:#fff}
+ body{padding:0;max-width:none}
+ .noprint{display:none}
+}
+</style>
+</head>
+<body>
+
+<h1>{{篇名}} {{段位}} · 注音背诵版</h1>
+<p class="sub">{{作者}}《{{出处}}》（{{教材版本}}）</p>
+<p class="sub">范围：“{{起句}}” → “{{止句}}”（画绿线处）；绿线后一句“{{衔接句}}”亦附于末，便于衔接。</p>
+<p class="sub">注音只标易读错、易混的字；释义取课本注释口径。</p>
+
+<h2>一 · 逐句注音与释义</h2>
+
+<!-- 每个分句一块：.src 原文（只给难字包 ruby）+ .ex 释义连排。
+     写法：<ruby>疾<rt>jí</rt></ruby>，逐字一音，不把一个词塞进一个 ruby -->
+<div class="unit">
+<p class="src">{{原句}}</p>
+<p class="ex"><b>词</b> 释义。<b>词</b> 释义；<em>通假／被动／活用，用 em 绿字</em>。<br>背时抓什么：{{排比对举／双重否定／反问顶点}}</p>
+</div>
+
+<h2>二 · 背诵骨架<span>按这条链往下推，不必逐字硬记</span></h2>
+<p class="chain">
+<span>①</span> {{关键词链 1}}<br>
+<span>②</span> {{关键词链 2}}<br>
+<span>③</span> {{关键词链 3}}<br>
+<span>④</span> {{关键词链 4}}<br>
+<span>⑤</span> {{关键词链 5}}<br>
+<span>⑥</span> {{关键词链 6}}<br>
+<span>⑦</span> {{落点句}} ← 落点<br>
+<span>⑧</span> （衔接）{{衔接句}}
+</p>
+<p class="tip">{{哪几句是"理"、哪几句是"事"、哪句由事入断}}</p>
+
+<h2>三 · 易错字音速记</h2>
+<table>
+<tr><th>字／词</th><th>读音</th><th>说明</th></tr>
+<tr><td>{{字词}}</td><td class="py">{{pīn}}</td><td>{{不读什么／错在哪}}</td></tr>
+</table>
+
+<h2>四 · 无注音自测<span>背到能不看注音顺下来，再回上面核对</span></h2>
+<p class="plain">{{整段原文，无 ruby 无注释}}</p>
+
+</body>
+</html>
