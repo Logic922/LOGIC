@@ -90,6 +90,7 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 | [摆的沙盒](projects/学习资源/物理/模拟动画/pendulum-sandbox/) | 单摆 / 动铰摆 | 单文件 |
 | [凹槽传送带](projects/学习资源/物理/模拟动画/belt-groove/) | 相对运动 / 传送带模型 | HTML + CSS + JS |
 | [双环双摆](projects/学习资源/物理/模拟动画/two-rings.html) | 约束动力学、碰撞 | 单文件 |
+| [双棒斜导轨](projects/学习资源/物理/模拟动画/rail-double-bar/) | 电磁感应 / 安培力，固定视角伪 3D | 单文件 |
 
 ### 化学
 
