@@ -161,7 +161,7 @@ body{
 .pfill{flex:1;min-width:0}
 .s-host{--b:var(--c5);--f:#06202a;font-weight:700}
 .s-path{--b:var(--c4);--f:#04141f;font-weight:700}
-.s-key{--b:#243542;--f:var(--c6);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.s-key{--b:#243542;--f:var(--c6);min-width:5ch;overflow:hidden;text-overflow:ellipsis}
 .s-hint{--b:#1a252d;--f:var(--dim)}
 .s-act{--b:#22303b;--f:var(--c1)}
 .s-pos{--b:var(--c3);--f:#241f10;font-weight:700}
@@ -600,7 +600,7 @@ function onKey(e){
   if (keyEl){
     keyEl.textContent = 'key: ' + (k || code);
     clearTimeout(onKey._t);
-    onKey._t = setTimeout(function(){ keyEl.textContent = ''; }, 1500);
+    onKey._t = setTimeout(function(){ keyEl.textContent = 'ready'; }, 1500);
   }
 
   if (!bootDone){ markBootDone(); if (typeof skipBoot === 'function') skipBoot(); return; }
