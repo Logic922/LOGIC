@@ -14,7 +14,8 @@
 │       ├── ramp-hinge/        斜面·圆弧·动铰摆衔接
 │       ├── pendulum-sandbox/  单摆与动铰摆沙盒（参数可调）
 │       ├── belt-groove/       凹槽/滑块/传送带相对运动
-│       └── two-rings.html     双环双摆约束动力学
+│       ├── two-rings.html     双环双摆约束动力学
+│       └── rail-double-bar/   双棒斜导轨 · 固定视角伪 3D（电磁感应）
 ├── 化学/
 │   └── 模拟动画/
 │       └── co2-meoh/      CO₂ 加氢制甲醇的分流与速率

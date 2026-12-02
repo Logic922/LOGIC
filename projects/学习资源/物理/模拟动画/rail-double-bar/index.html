@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>双棒斜导轨 · 固定视角伪3D 模拟</title>
+<style>
+  :root{--ink:#3c3c46;--grey:#82828c;--line:#d2d6e0;--card:#fff;--blue:#1e5ac8;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:#eceef3;color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;}
+  .wrap{max-width:1000px;margin:0 auto;padding:10px 10px 24px;}
+  canvas{display:block;width:100%;height:auto;border-radius:12px;background:#fafafc;
+    box-shadow:0 2px 14px rgba(30,40,70,.10);}
+  .bar{margin-top:10px;background:var(--card);border-radius:12px;padding:12px 14px;
+    box-shadow:0 2px 14px rgba(30,40,70,.08);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .row+.row{margin-top:10px}
+  button{font:inherit;font-size:15px;padding:8px 16px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--line);background:#f7f8fb;color:var(--ink);transition:.15s;}
+  button:active{transform:scale(.97)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff;min-width:96px}
+  button.on{background:#e3ecff;border-color:#a9c3f2;color:#1a4aa0}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:8px 12px;background:#fff}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:#e3ecff;color:#1a4aa0}
+  .time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--grey);min-width:104px;text-align:right}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:140px;height:26px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#cfd8ea}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;
+    margin-top:-7px;border-radius:50%;background:var(--blue);border:2px solid #fff;
+    box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .hint{font-size:13px;color:var(--grey)}
+  @media (max-width:560px){ .hint{display:none} button{padding:8px 12px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="stage" width="960" height="620"></canvas>
+  <div class="bar">
+    <div class="row">
+      <button id="btnPlay" class="primary">▶ 播放</button>
+      <button id="btnReset">↺ 重播</button>
+      <div class="seg" id="segSpeed">
+        <button data-sp="0.25">0.25×</button>
+        <button data-sp="0.5" class="on">0.5×</button>
+        <button data-sp="1">1×</button>
+      </div>
+      <button id="btnHold" class="on">关键帧停帧</button>
+      <span class="time" id="tlabel">t = 0.00 s</span>
+    </div>
+    <div class="row">
+      <input type="range" id="seek" min="0" max="2.8" step="0.001" value="0">
+    </div>
+    <div class="row">
+      <button data-jump="0">初态 t=0</button>
+      <button data-jump="M">① M：cd 达 v₁</button>
+      <button data-jump="N">② N：ab 入磁场</button>
+      <button data-jump="P">③ P：相对速度归零</button>
+      <span class="hint">固定视角不追踪；拖动进度条任意定位</span>
+    </div>
+  </div>
+</div>
+<script>
+/* =====================================================================
+   物理段（全部解析解）
+   a0 = gsinθ − μgcosθ = 2 m/s²      k = B²L²/(2R) = 4 1/(Ω·m)
+   t<2  : 只有 cd 在磁场  v = v1(1−e^{−4t}),  v1 = a0/k = 0.5 m/s
+   t≥2  : 两棒都在磁场，相对速度 Δv 以 8 s⁻¹ 指数衰减
+   ===================================================================== */
+const W = 960, H = 620;
+const G = 10, THA = Math.PI / 6, MU = Math.sqrt(3) / 5;
+const B = 8, L = 0.5, MASS = 1, RR = 2;      // R 每棒 2Ω
+const BL = B * L;                            // 4
+const A0 = G * Math.sin(THA) - MU * G * Math.cos(THA);  // 2.00 m/s²
+const K = BL * BL / (2 * RR);                // 4
+const V1 = A0 / K;                           // 0.50 m/s
+const T_M = 1.2, T_N = 2.0, T_P = 2.5, T_END = 2.8;
+const KEYS = [T_M, T_N, T_P];
+
+function state(t) {
+  let sab, scd, vab, vcd, I;
+  if (t < T_N) {
+    sab = -4 + t * t;
+    vab = 2 * t;
+    const e = Math.exp(-4 * t);
+    vcd = V1 * (1 - e);
+    scd = 0.5 * t - 0.125 * (1 - e);
+    I = -vcd;                     // 负号：cd 为唯一电源，电流反向
+  } else {
+    const tp = t - T_N, e = Math.exp(-8 * tp);
+    vab = 2.25 + 2 * tp + 1.75 * e;
+    vcd = 2.25 + 2 * tp - 1.75 * e;
+    sab = 2.25 * tp + tp * tp + 0.21875 * (1 - e);
+    scd = 0.875 + 2.25 * tp + tp * tp - 0.21875 * (1 - e);
+    I = vab - vcd;
+  }
+  const Fab = (t < T_N) ? 0 : -BL * I;     // 沿 s 正向为正（向下）
+  const Fcd = -BL * I;
+  const curDist = (t < T_N)
+    ? (0.5 * t - 0.125 * (1 - Math.exp(-4 * t)))
+    : (0.875 + 0.4375 * (1 - Math.exp(-8 * (t - T_N))));
+  return { sab, scd, vab, vcd, I, Fab, Fcd, curDist };
+}
+
+/* =====================================================================
+   伪3D 投影：斜面平面内两个基向量（固定视角，全程不变）
+   ===================================================================== */
+const O = { x: 337.6, y: 196.7 };
+const U = { x: 48, y: 19 };     // 沿斜面向下 1 m
+const V = { x: 52, y: -21 };    // 跨导轨 1 个间距（视觉放大）
+function P(s, w) { return { x: O.x + s * U.x + w * V.x, y: O.y + s * U.y + w * V.y }; }
+const ULen = Math.hypot(U.x, U.y), VLen = Math.hypot(V.x, V.y);
+const uHat = { x: U.x / ULen, y: U.y / ULen };
+
+const COL = { ink:'#3c3c46', grey:'#82828c', blue:'#1e5ac8', red:'#c0392b',
+              green:'#12795a', orange:'#e8590c', purple:'#7b3fa0', amber:'#9c6b00' };
+const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+
+const cv = document.getElementById('stage');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+cv.width = W * DPR; cv.height = H * DPR;
+const ctx = cv.getContext('2d');
+
+/* ---------------------- 通用绘图工具 ---------------------- */
+function text(s, x, y, size, color, align, baseline) {
+  ctx.font = size + 'px ' + FONT;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = baseline || 'middle';
+  ctx.fillText(s, x, y);
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function line(a, b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+function quad(a, b, c, d) {
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
+}
+function drawArrow(x, y, dx, dy, color, w, hd) {
+  const len = Math.hypot(dx, dy); if (len < 2) return;
+  const ux = dx / len, uy = dy / len;
+  hd = hd || Math.min(12, 4 + len * 0.22);
+  ctx.strokeStyle = color; ctx.fillStyle = color;
+  ctx.lineWidth = w || 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.lineTo(x + dx - ux * hd * 0.75, y + dy - uy * hd * 0.75); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + dx, y + dy);
+  ctx.lineTo(x + dx - ux * hd + uy * hd * 0.5, y + dy - uy * hd - ux * hd * 0.5);
+  ctx.lineTo(x + dx - ux * hd - uy * hd * 0.5, y + dy - uy * hd + ux * hd * 0.5);
+  ctx.closePath(); ctx.fill();
+}
+const S0 = -4.6, S1 = 3.8, WA = -0.42, WB = 1.42, THK = 14;
+/* ---------------------- 场景：斜面 + 磁场 + 导轨 ---------------------- */
+function drawSlope() {
+  const c00 = P(S0, WA), c01 = P(S1, WA), c11 = P(S1, WB), c10 = P(S0, WB);
+  const dY = THK;
+  const s00 = { x: c00.x, y: c00.y + dY }, s01 = { x: c01.x, y: c01.y + dY },
+        s11 = { x: c11.x, y: c11.y + dY }, s10 = { x: c10.x, y: c10.y + dY };
+  // 厚度侧面
+  ctx.fillStyle = '#aab4c6';
+  quad(s00, s01, s11, s10); ctx.fill();
+  quad(s00, s01, c01, c00); ctx.fill();
+  ctx.strokeStyle = '#8e99ad'; ctx.lineWidth = 1;
+  line(s00, s01); line(s01, s11);
+  // 上表面
+  const g = ctx.createLinearGradient(c00.x, c00.y, c11.x, c11.y);
+  g.addColorStop(0, '#e8ecf5'); g.addColorStop(.5, '#dde3ee'); g.addColorStop(1, '#cfd7e6');
+  ctx.fillStyle = g;
+  quad(c00, c01, c11, c10); ctx.fill();
+  ctx.strokeStyle = '#b3bccd'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  // 磁场区 s>=0
+  const f0 = P(0, WA), f1 = P(S1, WA), f2 = P(S1, WB), f3 = P(0, WB);
+  ctx.fillStyle = 'rgba(64,112,208,0.13)';
+  quad(f0, f1, f2, f3); ctx.fill();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(58,104,196,0.62)'; ctx.lineWidth = 1.6;
+  for (let s = 0.22; s < S1; s += 0.30) {
+    for (let w = 0.10; w < 0.95; w += 0.20) {
+      const p = P(s, w);
+      ctx.beginPath();
+      ctx.moveTo(p.x - 3.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y + 3.4);
+      ctx.moveTo(p.x + 3.4, p.y - 3.4); ctx.lineTo(p.x - 3.4, p.y + 3.4);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRails() {
+  [0, 1].forEach(w => {
+    const a = P(S0 + 0.45, w), b = P(S1, w);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8590a4'; ctx.lineWidth = 8; line(a, b);
+    ctx.strokeStyle = '#dbe3f0'; ctx.lineWidth = 3; line(a, b);
+  });
+}
+
+function drawBoundary() {
+  const a = P(0, -0.70), b = P(0, 1.98);
+  ctx.setLineDash([9, 7]); ctx.strokeStyle = '#b03a2e'; ctx.lineWidth = 2.6;
+  line(a, b);
+  ctx.setLineDash([]);
+  text('E', a.x - 10, a.y - 8, 17, '#b03a2e', 'center');
+  text('F', b.x + 6, b.y + 12, 17, '#b03a2e', 'center');
+  // 磁场标注
+
+}
+
+/* ---------------------- 金属棒（伪3D 圆柱） ---------------------- */
+function drawRod(s, name, w0, w1, hi) {
+  const p0 = P(s, w0), p1 = P(s, w1);
+  const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+  const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  ctx.save();
+  ctx.translate(p0.x, p0.y); ctx.rotate(ang);
+  // 投影阴影
+  ctx.fillStyle = 'rgba(45,60,95,0.20)';
+  roundRect(3, 1, len, 14, 6); ctx.fill();
+  // 棒身
+  const g = ctx.createLinearGradient(0, -6, 0, 8);
+  g.addColorStop(0, '#fbfdff'); g.addColorStop(.35, '#dfe6f2');
+  g.addColorStop(.72, '#b3bdce'); g.addColorStop(1, '#8b96a9');
+  ctx.fillStyle = g;
+  ctx.strokeStyle = hi ? '#2f5aa8' : '#5b6578';
+  ctx.lineWidth = hi ? 2.2 : 1.4;
+  roundRect(0, -6, len, 14, 7); ctx.fill(); ctx.stroke();
+  // 两端端面
+  ctx.fillStyle = '#eef3fa'; ctx.strokeStyle = '#78839a'; ctx.lineWidth = 1;
+  [[1.5, -1.5], [len - 1.5, 1.5]].forEach(([cx, ry]) => {
+    ctx.beginPath(); ctx.ellipse(cx, 1, 3, 7, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  });
+  ctx.restore();
+}
+
+/* ---------------------- 速度箭头（空中标注） ---------------------- */
+function velocityArrow(s, v, color, lift, tag, showNum) {
+  if (v < 0.02) return;
+  const c = P(s, 0.5);
+  const by = Math.max(c.y - lift, 98);
+  ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(130,140,165,0.75)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(c.x, c.y - 4); ctx.lineTo(c.x, by); ctx.stroke();
+  ctx.setLineDash([]);
+  const len = Math.min(v * 25, 118);
+  drawArrow(c.x, by, uHat.x * len, uHat.y * len, color, 4.2);
+  const ex = c.x + uHat.x * len, ey = by + uHat.y * len;
+  if (showNum) text(tag + ' = ' + v.toFixed(2) + ' m/s', c.x + 3, by - 13, 13.5, color);
+}
+
+/* ---------------------- 回路电流流动点 ---------------------- */
+function nodeList(st) {
+  return [P(st.sab, 0), P(st.sab, 1), P(st.scd, 1), P(st.scd, 0)];
+}
+function circuitDots(st) {
+  const n = nodeList(st);
+  const segs = [[n[0], n[1]], [n[1], n[2]], [n[2], n[3]], [n[3], n[0]]];
+  const lens = segs.map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y));
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (total < 8) return;
+  const mag = Math.abs(st.I);
+  const alpha = Math.max(0.12, Math.min(1, mag / 1.1));
+  const dir = st.I >= 0 ? 1 : -1;
+  const base = st.curDist * 215 * dir;
+  const N = Math.max(4, Math.min(9, Math.round(total / 30)));
+  for (let k = 0; k < N; k++) {
+    let u = ((base + k * total / N) % total + total) % total;
+    let i = 0;
+    while (i < 4 && u > lens[i]) { u -= lens[i]; i++; }
+    if (i > 3) i = 3;
+    const [a, b] = segs[i];
+    const r = lens[i] > 0.1 ? u / lens[i] : 0;
+    const px = a.x + (b.x - a.x) * r, py = a.y + (b.y - a.y) * r;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath(); ctx.arc(px, py, 4.0, 0, Math.PI * 2);
+    ctx.fillStyle = '#f26b21'; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------------------- 标题与阶段文字 ---------------------- */
+function titleBar(t) {
+  ctx.fillStyle = '#26344f'; ctx.fillRect(0, 0, W, 44);
+  text('双棒斜导轨 · 伪3D 固定视角（不追踪、不缩放）', 18, 22, 17.5, '#fff');
+  text('t = ' + t.toFixed(2) + ' s', W - 18, 22, 16, '#cdd8ee', 'right');
+}
+
+function stageText(t) {
+  let msg, col;
+  if (t < 1e-9) { msg = 't=0：两棒同时由静止释放（ab 在 EF 上方 4 m，cd 恰在 EF 处）'; col = COL.ink; }
+  else if (t < T_M - 1e-6) { msg = '① cd 进入磁场：v↑ → 安培力↑ → 加速度↓'; col = COL.amber; }
+  else if (Math.abs(t - T_M) < 1e-6) { msg = 'M：cd 速度趋于 v₁ = 0.50 m/s（此后匀速，回路电流 0.5 A）'; col = '#a2372a'; }
+  else if (t < T_N - 1e-6) { msg = '① cd 以 v₁ 匀速下滑，ab 仍在无磁场区匀加速（a = 2 m/s²）'; col = COL.amber; }
+  else if (Math.abs(t - T_N) < 1e-6) { msg = 'N：ab 以 4 m/s 冲入磁场 —— 净电动势反向，回路电流瞬间反向'; col = '#a2372a'; }
+  else if (t < T_P - 1e-6) { msg = '② ab 快、cd 慢：电流由 ab 驱动，ab 被"刹"、cd 被"拖"，Δv 指数衰减'; col = COL.green; }
+  else { msg = '③ P 之后：Δv ≈ 0，电流 ≈ 0，两棒以同一加速度 a = 2 m/s² 同步下滑'; col = COL.purple; }
+  text(msg, 18, 64, 16.5, col);
+}
+/* ---------------------- v–t 图 ---------------------- */
+const VT = { x0: 96, x1: 552, y0: 418, y1: 548, vmax: 4.2 };
+const gx = tt => VT.x0 + (tt / T_END) * (VT.x1 - VT.x0);
+const gy = v => VT.y1 - (v / VT.vmax) * (VT.y1 - VT.y0);
+
+const CURVE_CD = [], CURVE_AB = [];
+for (let i = 0; i <= 280; i++) {
+  const tt = T_END * i / 280, st = state(tt);
+  CURVE_CD.push([tt, st.vcd]); CURVE_AB.push([tt, st.vab]);
+}
+
+function vtPanel(t, st) {
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#d2d6e0'; ctx.lineWidth = 1.6;
+  roundRect(24, 368, 598, 214, 11); ctx.fill(); ctx.stroke();
+  text('v–t 图   cd（实线） · ab（虚线）', 40, 388, 13.5, '#5a6478');
+
+  // 网格
+  ctx.font = '12px ' + FONT;
+  for (let v = 0; v <= 4; v++) {
+    ctx.strokeStyle = v === 0 ? '#8b8b96' : '#e6e9f0';
+    ctx.lineWidth = v === 0 ? 1.5 : 1;
+    const y = gy(v);
+    ctx.beginPath(); ctx.moveTo(VT.x0, y); ctx.lineTo(VT.x1, y); ctx.stroke();
+    text(v.toFixed(0), VT.x0 - 9, y, 11.5, '#9a9aa4', 'right');
+  }
+  for (let tt = 0; tt <= 2.4; tt += 0.4) {
+    const x = gx(tt);
+    text(tt.toFixed(1), x, VT.y1 + 15, 11.5, '#9a9aa4', 'center');
+  }
+  text('t/s', VT.x1 + 14, VT.y1 + 15, 12, '#9a9aa4', 'left');
+  text('v/(m·s⁻¹)', VT.x0 - 46, VT.y0 - 12, 12, '#9a9aa4', 'left');
+
+  // 曲线
+  const poly = (arr, color, dash) => {
+    ctx.setLineDash(dash || []);
+    ctx.strokeStyle = color; ctx.lineWidth = dash ? 2 : 2.8;
+    ctx.beginPath();
+    arr.forEach(([tt, v], i) => { i ? ctx.lineTo(gx(tt), gy(v)) : ctx.moveTo(gx(tt), gy(v)); });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  poly(CURVE_AB, '#7f9fd6', [6, 5]);
+  poly(CURVE_CD, '#b03a2e');
+
+  // v1 / v2 辅助线
+  const v2 = state(T_P).vcd;
+  [[V1, 'v₁ = 0.50'], [v2, 'v₂ = ' + v2.toFixed(2)]].forEach(([v, lab]) => {
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(VT.x0, gy(v)); ctx.lineTo(VT.x1, gy(v)); ctx.stroke();
+    ctx.setLineDash([]);
+    text(lab, VT.x0 + 3, gy(v) - 9, 11.5, '#9a7a12', 'left');
+  });
+
+  // M / N / P
+  [[T_M, 'M', V1], [T_N, 'N', state(T_N).vcd], [T_P, 'P', v2]].forEach(([tt, nm, v]) => {
+    const x = gx(tt), y = gy(v);
+    ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 7);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.strokeStyle = '#b03a2e'; ctx.lineWidth = 2; ctx.stroke();
+    text(nm, x + 8, y + (nm === 'P' ? 14 : 13), 13, '#8a2f22');
+  });
+  // t=2 竖虚线
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = '#b9b9c4'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(gx(T_N), VT.y0 - 6); ctx.lineTo(gx(T_N), VT.y1); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 游标
+  const xc = gx(t);
+  ctx.strokeStyle = '#26344f'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(xc, VT.y0 - 6); ctx.lineTo(xc, VT.y1); ctx.stroke();
+  [[st.vcd, '#b03a2e'], [st.vab, '#1e5ac8']].forEach(([v, c]) => {
+    ctx.beginPath(); ctx.arc(xc, gy(Math.min(v, 4.1)), 4.6, 0, 7);
+    ctx.fillStyle = c; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
+  });
+}
+
+/* ---------------------- 右侧读数 ---------------------- */
+function readouts(t, st) {
+  const X = 664;
+  text('实时读数', X, 66, 15.5, '#26344f');
+  ctx.strokeStyle = '#d8dce6'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(X, 78); ctx.lineTo(942, 78); ctx.stroke();
+
+  const rows = [
+    ['ab 速度', st.vab.toFixed(2) + ' m/s', COL.blue],
+    ['cd 速度', st.vcd.toFixed(2) + ' m/s', COL.red],
+    ['相对速度 Δv', (st.vab - st.vcd).toFixed(2) + ' m/s', COL.ink],
+    ['回路电流 |I|', Math.abs(st.I).toFixed(2) + ' A', COL.orange],
+    ['安培力 |F|', (BL * Math.abs(st.I)).toFixed(1) + ' N', COL.purple]
+  ];
+  let y = 100;
+  rows.forEach(([k, v, c]) => {
+    text(k, X, y, 13.5, '#6a6a76');
+    text(v, 942, y, 13.5, c, 'right');
+    y += 25;
+  });
+
+  // 电流方向
+  const iAbs = Math.abs(st.I);
+  let dirTxt, cdTxt;
+  if (iAbs < 0.005) { dirTxt = '无电流'; cdTxt = '—'; }
+  else if (st.I > 0) { dirTxt = 'ab 内 b→a'; cdTxt = 'cd 内 d→c（被拖动）'; }
+  else { dirTxt = 'ab 内 a→b'; cdTxt = 'cd 内 c→d（作电源）'; }
+  text('电流方向', X, y + 4, 13.5, '#6a6a76');
+  text(dirTxt, 942, y + 4, 13.5, COL.orange, 'right');
+  y += 25;
+  text(cdTxt, X, y + 4, 12.5, '#8a8a96');
+
+  // 参数
+  y += 34;
+  text('题设参数', X, y, 15.5, '#26344f');
+  ctx.beginPath(); ctx.moveTo(X, y + 12); ctx.lineTo(942, y + 12); ctx.stroke();
+  y += 34;
+  const prm = [
+    ['θ = 30°　B = 8 T', 'L = 0.5 m　m = 1 kg'],
+    ['μ = √3/5 ≈ 0.346', 'R = 2 Ω × 2 = 4 Ω'],
+    ['a₀ = gsinθ − μgcosθ = 2 m/s²', 'v₁ = a₀/(B²L²/2R) = 0.5 m/s']
+  ];
+  prm.forEach(([a, b]) => {
+    text(a, X, y, 12.5, '#6a6a76');
+    text(b, X, y + 19, 12.5, '#6a6a76');
+    y += 46;
+  });
+
+  // 图例
+  y += 2;
+  text('图例', X, y, 13, '#8a8a96');
+  y += 20;
+  const leg = [
+    ['dot', '橙色圆点 = 电流方向（沿回路流动）'],
+    ['arrowB', '蓝色箭头 = ab 速度，红色 = cd 速度'],
+    ['xx', '×：B = 8 T，垂直斜面向下（入斜面）']
+  ];
+  leg.forEach(([kind, s]) => {
+    if (kind === 'dot') {
+      ctx.beginPath(); ctx.arc(X + 7, y, 4.2, 0, 7);
+      ctx.fillStyle = '#f26b21'; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+    } else if (kind === 'arrowB') {
+      drawArrow(X + 1, y, 14, 0, COL.blue, 3, 7);
+    } else {
+      text('××', X, y, 12, '#3a68c4');
+    }
+    text(s, X + 22, y, 12, '#6a6a76');
+    y += 20;
+  });
+}
+
+/* ---------------------- 主绘制 ---------------------- */
+function draw(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#fafafc'; ctx.fillRect(0, 0, W, H);
+
+  const st = state(t);
+  titleBar(t);
+  stageText(t);
+
+  drawSlope();
+  drawRails();
+  drawBoundary();
+
+  // 磁场中的棒高亮
+  drawRod(st.sab, 'ab', 0, 1, st.sab >= -0.05);
+  drawRod(st.scd, 'cd', 0, 1, st.scd >= -0.05);
+
+  // 端点字母
+  const gapNow = st.scd - st.sab;
+  if (gapNow > 0.85) {
+    const a0 = P(st.sab - 0.13, -0.32), a1 = P(st.sab - 0.13, 1.32);
+    text('b', a0.x - 4, a0.y + 2, 14.5, '#3a4a66', 'center');
+    text('a', a1.x + 6, a1.y + 3, 14.5, '#3a4a66', 'center');
+    const c0 = P(st.scd + 0.13, -0.32), c1 = P(st.scd + 0.13, 1.32);
+    text('c', c0.x - 4, c0.y + 2, 14.5, '#3a4a66', 'center');
+    text('d', c1.x + 6, c1.y + 3, 14.5, '#3a4a66', 'center');
+  } else {
+    const n1 = P(st.sab - 0.95, -1.02), n2 = P(st.scd + 0.95, -1.02);
+    const body1 = P(st.sab, 0.25), body2 = P(st.scd, 0.25);
+    ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(150,158,178,0.9)'; ctx.lineWidth = 1;
+    line(n1, body1); line(n2, body2); ctx.setLineDash([]);
+    text('ab', n1.x - 12, n1.y, 14, COL.blue, 'right');
+    text('cd', n2.x - 12, n2.y, 14, COL.red, 'right');
+  }
+
+  // 电流
+  circuitDots(st);
+
+  // 速度箭头（不同抬升高度避免重叠）
+  const gap = st.scd - st.sab;
+  velocityArrow(st.sab, st.vab, COL.blue, 58, 'v_ab', gap > 1.9);
+  velocityArrow(st.scd, st.vcd, COL.red, 36, 'v_cd', gap > 1.9);
+
+  // 安培力箭头（沿斜面，磁场内才有）
+  if (st.sab >= 0 && Math.abs(st.Fab) > 0.2) {
+    const p = P(st.sab - 0.30, 0.5), len = Math.max(14, Math.min(Math.abs(st.Fab) * 2.0, 46));
+    const sgn = st.Fab > 0 ? 1 : -1;
+    drawArrow(p.x, p.y, uHat.x * len * sgn, uHat.y * len * sgn, COL.purple, 3, 9);
+    text('F安=' + Math.abs(st.Fab).toFixed(1) + 'N', p.x, p.y + 20, 11.5, COL.purple, 'center');
+  }
+
+  vtPanel(t, st);
+  readouts(t, st);
+}
+
+/* ---------------------- 播放控制 ---------------------- */
+let t = 0, playing = false, speed = 0.5, holdOn = true, lastNow = 0, holdUntil = 0;
+const btnPlay = document.getElementById('btnPlay');
+const seek = document.getElementById('seek');
+const tlabel = document.getElementById('tlabel');
+seek.max = T_END;
+
+function setPlaying(v) {
+  playing = v;
+  btnPlay.textContent = v ? '❚❚ 暂停' : '▶ 播放';
+  if (v) { lastNow = 0; requestAnimationFrame(loop); draw(t); }
+}
+
+function loop(now) {
+  if (!lastNow) lastNow = now;
+  const dt = Math.min((now - lastNow) / 1000, 0.05);
+  lastNow = now;
+  if (playing) {
+    if (now >= holdUntil) {
+      const prev = t;
+      t += dt * speed;
+      if (holdOn) {
+        for (const key of KEYS) {
+          if (prev < key && t >= key) { t = key; holdUntil = now + 550; break; }
+        }
+      }
+      if (t >= T_END) { t = T_END; setPlaying(false); }
+    }
+  }
+  draw(t);
+  seek.value = t;
+  tlabel.textContent = 't = ' + t.toFixed(2) + ' s';
+  if (playing) requestAnimationFrame(loop);
+}
+
+btnPlay.onclick = () => {
+  if (!playing && t >= T_END) { t = 0; holdUntil = 0; }
+  setPlaying(!playing);
+};
+document.getElementById('btnReset').onclick = () => {
+  t = 0; holdUntil = 0; draw(t); seek.value = 0;
+  tlabel.textContent = 't = 0.00 s';
+  if (!playing) setPlaying(true);
+};
+document.querySelectorAll('#segSpeed button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#segSpeed button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    speed = parseFloat(b.dataset.sp);
+  };
+});
+document.getElementById('btnHold').onclick = e => {
+  holdOn = !holdOn;
+  e.currentTarget.classList.toggle('on', holdOn);
+};
+seek.oninput = () => {
+  t = parseFloat(seek.value); holdUntil = 0; draw(t);
+  tlabel.textContent = 't = ' + t.toFixed(2) + ' s';
+};
+document.querySelectorAll('[data-jump]').forEach(b => {
+  b.onclick = () => {
+    const k = b.dataset.jump;
+    t = k === 'M' ? T_M : k === 'N' ? T_N : k === 'P' ? T_P : 0;
+    holdUntil = 0; playing = false; btnPlay.textContent = '▶ 播放';
+    seek.value = t; draw(t); tlabel.textContent = 't = ' + t.toFixed(2) + ' s';
+  };
+});
+
+draw(0);
+</script>
+</body>
+</html>
