@@ -93,6 +93,11 @@ body{
 .item.leaf{
   padding-left:6ch;color:var(--fg);
 }
+/* 二级分类：科目行 + 其下条目 */
+.item.subcat{padding-left:4ch}
+.item.subcat .nm{color:var(--c7)}
+.item.leaf.under{padding-left:8ch}
+.item.leaf.under .nm{color:var(--c7)}
 .item.leaf .nm{color:var(--fg)}
 .item.leaf .meta{color:var(--faint);margin-left:1.4ch;font-size:11px}
 .item.leaf .desc{color:var(--dim);margin-left:2ch;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -130,6 +135,8 @@ body{
   .menu{padding:10px 12px 6px}
   .item{padding-left:1ch}
   .item.leaf{padding-left:4ch;height:auto;min-height:22px;flex-wrap:wrap}
+  .item.subcat{padding-left:2.5ch}
+  .item.leaf.under{padding-left:6ch}
   .item.leaf .desc{flex:1 1 100%;margin-left:2ch;white-space:normal;font-size:11px;line-height:1.3;padding-bottom:2px}
   .rule{margin:2px 12px 0}
   .details{padding:6px 12px 10px}
@@ -185,14 +192,25 @@ const DB = [
     { n:'查看作业', s:'', t:'dir', same:1, d:'最新一张作业截图，附上传日期与提交记录', u:'school/view.html' },
     { n:'上传作业', s:'', t:'dir', same:1, d:'输入密码解密 Token，替换作业截图后自动跳转', u:'school/upload.html' }
   ]},
-  { id:'sim', label:'题目模拟', items:[
-    { n:'waves', s:'36K', t:'dir', d:'波的干涉与衍射，可以拖波源', u:'projects/教学模拟/波沙盒/index.html' },
-    { n:'ring3', s:'17K', t:'dir', d:'圆环内三球的圆周运动，附第 (3) 问解法', u:'projects/教学模拟/圆环三球/anim.html' },
-    { n:'ramp-hinge', s:'22K', t:'dir', d:'斜面、圆弧、动铰摆的衔接', u:'projects/教学模拟/斜面圆弧动铰摆.html' },
-    { n:'pendulum', s:'24K', t:'dir', d:'单摆和动铰摆，参数随便拖', u:'projects/教学模拟/摆的沙盒.html' },
-    { n:'belt', s:'34K', t:'dir', d:'凹槽 A、滑块 B、传送带 C 的相对运动', u:'projects/教学模拟/凹槽传送带动画/index.html' },
-    { n:'co2-meoh', s:'15K', t:'dir', d:'CO₂ 加氢制甲醇的分流与速率', u:'projects/教学模拟/CO2制甲醇演示/index.html' },
-    { n:'two-rings', s:'26K', t:'file', d:'双环双摆的约束动力学，质量比随便拖，环和球的碰撞都算', u:'projects/教学模拟/双环双摆.html' }
+  { id:'learn', label:'学习资源', items:[
+    { n:'物理', t:'sub', d:'力学、振动与波的交互演示，可拖动参数', items:[
+      { n:'waves', s:'1.2M', t:'dir', d:'波的干涉与衍射，可以拖波源', u:'projects/学习资源/物理/模拟动画/wave-sandbox/index.html' },
+      { n:'ring3', s:'17K', t:'dir', d:'圆环内三球的圆周运动，附第 (3) 问解法', u:'projects/学习资源/物理/模拟动画/ring3/anim.html' },
+      { n:'ramp-hinge', s:'22K', t:'dir', d:'斜面、圆弧、动铰摆的衔接', u:'projects/学习资源/物理/模拟动画/ramp-hinge/index.html' },
+      { n:'pendulum', s:'24K', t:'dir', d:'单摆和动铰摆，参数随便拖', u:'projects/学习资源/物理/模拟动画/pendulum-sandbox/index.html' },
+      { n:'belt', s:'34K', t:'dir', d:'凹槽 A、滑块 B、传送带 C 的相对运动', u:'projects/学习资源/物理/模拟动画/belt-groove/index.html' },
+      { n:'two-rings', s:'26K', t:'file', d:'双环双摆的约束动力学，质量比随便拖，环和球的碰撞都算', u:'projects/学习资源/物理/模拟动画/two-rings.html' }
+    ]},
+    { n:'化学', t:'sub', d:'反应原理与速率的可视化', items:[
+      { n:'co2-meoh', s:'15K', t:'dir', d:'CO₂ 加氢制甲醇的分流与速率', u:'projects/学习资源/化学/模拟动画/co2-meoh/index.html' }
+    ]},
+    { n:'语文', t:'sub', d:'文言文注音背诵版，A4 可打印', items:[
+      { n:'离骚·评屈原段', s:'10K', t:'dir', d:'《国风》好色而不淫…虽与日月争光可也，逐句注音与释义', u:'projects/学习资源/语文/注音背诵/lisao-ping/index.html' },
+      { n:'屈原列传·第三段', s:'10K', t:'dir', d:'课本第三段注音背诵版', u:'projects/学习资源/语文/注音背诵/quyuan-p3/index.html' }
+    ]},
+    { n:'英语', t:'sub', d:'默写单与词汇材料', items:[
+      { n:'读后续写·Mrs. Gable', s:'23K', t:'dir', d:'递进式挖词默写，四档 12/20/30/49 空', u:'projects/学习资源/英语/默写单/leo-mrs-gable/vim.html' }
+    ]}
   ]},
   { id:'toys', label:'小玩意', items:[
     { n:'chat.html', s:'40K', t:'file', d:'月见 · 私语，单文件聊天界面，Key 只存本地', u:'奇怪小制作/Chat.html' },
@@ -207,9 +225,10 @@ const DB = [
 ];
 
 /* ---------------- 状态 ---------------- */
-let openSet = { 0: true, 1: true };   // 允许多个展开：大型项目 + 学校相关
+let openSet = { 0: true, 1: true, 2: true };   // 允许多个展开：大型项目 + 学校相关 + 学习资源
+let openSub = { '2:0': true };       // 学习资源默认展开物理，键为 group:sub
 let focus = 0;               // 扁平列表中的焦点
-let flat = [];        // [{type:'app',g}|{type:'item',g,r}]
+let flat = [];        // [{type:'app',g}|{type:'sub',g,s}|{type:'item',g,s,r}]
 
 const menuEl = document.getElementById('menu');
 const detEl  = document.getElementById('details');
@@ -219,13 +238,27 @@ const ruleEl = document.getElementById('rule');
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+function itemsOf(g, s){
+  var it = DB[g].items;
+  return (s === null || s === undefined) ? it : it[s].items;
+}
+function subKey(g, s){ return g + ':' + s; }
+
 function buildFlat(){
   flat = [];
   DB.forEach(function(g, gi){
     flat.push({type:'app', g:gi});
-    if (openSet[gi]){
-      g.items.forEach(function(_, ri){ flat.push({type:'item', g:gi, r:ri}); });
-    }
+    if (!openSet[gi]) return;
+    g.items.forEach(function(x, si){
+      if (x.items){                        // 二级：科目
+        flat.push({type:'sub', g:gi, s:si});
+        if (openSub[subKey(gi, si)]){
+          x.items.forEach(function(_, ri){ flat.push({type:'item', g:gi, s:si, r:ri}); });
+        }
+      } else {
+        flat.push({type:'item', g:gi, s:null, r:si});
+      }
+    });
   });
   if (focus >= flat.length) focus = flat.length - 1;
   if (focus < 0) focus = 0;
@@ -245,9 +278,18 @@ function render(){
               '<span class="ar">'+arrow+'</span>' +
               '<span class="nm">'+esc(g.label)+'</span>' +
               '<span class="cnt">'+g.items.length+'</span></div>';
+    } else if (it.type === 'sub'){
+      var sb = DB[it.g].items[it.s];
+      var arrow2 = openSub[subKey(it.g, it.s)] ? '▾' : '▸';
+      html += '<div class="item subcat'+f+'" data-i="'+i+'">' +
+              '<span class="mk">'+(i===focus?'❯':'')+'</span>' +
+              '<span class="ar">'+arrow2+'</span>' +
+              '<span class="nm">'+esc(sb.n)+'</span>' +
+              '<span class="cnt">'+sb.items.length+'</span>' +
+              '<span class="desc">'+esc(sb.d||'')+'</span></div>';
     } else {
-      var gi = DB[it.g], x = gi.items[it.r];
-      html += '<div class="item leaf'+f+'" data-i="'+i+'">' +
+      var x = itemsOf(it.g, it.s)[it.r];
+      html += '<div class="item leaf'+(it.s!==null?' under':'')+f+'" data-i="'+i+'">' +
               '<span class="mk">'+(i===focus?'❯':'')+'</span>' +
               '<span class="ar"></span>' +
               '<span class="nm">'+esc(x.n)+'</span>' +
@@ -286,8 +328,15 @@ function renderDetails(){
       '<div><span class="k">section </span><span class="d">'+esc(g.label)+'</span></div>' +
       '<div><span class="k">entries  </span><span class="d">'+g.items.length+'</span></div>' +
       '<div class="hint">↵ 展开 / 收起</div>';
+  } else if (it.type === 'sub'){
+    var sb = DB[it.g].items[it.s];
+    detEl.innerHTML =
+      '<div><span class="k">subject </span><span class="d">'+esc(sb.n)+'</span></div>' +
+      '<div><span class="k">entries  </span><span class="d">'+sb.items.length+'</span></div>' +
+      '<div><span class="k">about  </span><span class="d">'+esc(sb.d||'')+'</span></div>' +
+      '<div class="hint">↵ 展开 / 收起　← 返回上级</div>';
   } else {
-    var x = DB[it.g].items[it.r];
+    var x = itemsOf(it.g, it.s)[it.r];
     detEl.innerHTML =
       '<div><span class="k">file   </span><span class="d">'+esc(x.n)+'</span>' +
         '<span class="k">   size </span><span class="d">'+esc(x.s||'—')+'</span></div>' +
@@ -307,7 +356,15 @@ function openItem(){
     render();
     return;
   }
-  var x = DB[it.g].items[it.r];
+  if (it.type === 'sub'){
+    var k = subKey(it.g, it.s);
+    openSub[k] = !openSub[k];
+    buildFlat();
+    for (var j=0;j<flat.length;j++) if (flat[j].type==='sub' && flat[j].g===it.g && flat[j].s===it.s){ focus = j; break; }
+    render();
+    return;
+  }
+  var x = itemsOf(it.g, it.s)[it.r];
   if (x.same){ location.href = x.u; return; }
   window.open(x.u, '_blank', 'noopener');
 }
@@ -424,12 +481,19 @@ function onKey(e){
     e.preventDefault();
     var ci = flat[focus];
     if (ci && ci.type==='app' && !openSet[ci.g]) openItem();
+    else if (ci && ci.type==='sub' && !openSub[subKey(ci.g, ci.s)]) openItem();
   }
   else if (k==='ArrowLeft'||k==='h'||code===37||code===72){
     e.preventDefault();
     var cj = flat[focus];
-    if (cj && cj.type==='item'){
-      for (var q=0;q<flat.length;q++) if (flat[q].type==='app' && flat[q].g===cj.g){ focus=q; break; }
+    if (cj && cj.type==='item' && cj.s!==null && cj.s!==undefined){
+      for (var q=0;q<flat.length;q++) if (flat[q].type==='sub' && flat[q].g===cj.g && flat[q].s===cj.s){ focus=q; break; }
+      paintSel();
+    } else if (cj && cj.type==='item'){
+      for (var q2=0;q2<flat.length;q2++) if (flat[q2].type==='app' && flat[q2].g===cj.g){ focus=q2; break; }
+      render();
+    } else if (cj && cj.type==='sub'){
+      for (var q3=0;q3<flat.length;q3++) if (flat[q3].type==='app' && flat[q3].g===cj.g){ focus=q3; break; }
       render();
     } else if (cj && openSet[cj.g]) openItem();
   }

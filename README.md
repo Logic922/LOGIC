@@ -9,7 +9,7 @@
 LOGIC/
 ├── minis/              Minis 助手配置：人格、全局提示词、技能库
 ├── projects/
-│   └── 教学模拟/        物理 / 化学课堂演示与动画
+│   └── 学习资源/        按学科组织：物理 / 化学 / 语文 / 英语 / 数学
 └── 奇怪小制作/          Chat.html — 单文件聊天界面
 ```
 
@@ -24,7 +24,7 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 |---|---|
 | `GLOBAL.md` | 全局提示词：思考纪律、精确编辑、收尾清理、LaTeX 排版、联网检索偏好 |
 | `SOUL.md` + `SOUL.icon.png` | 人格（语气、习性、底线）与图标 |
-| `skills/` | 12 个技能，每个含 `SKILL.md`（+ 可选 `scripts/`、`references/`） |
+| `skills/` | 16 个技能，每个含 `SKILL.md`（+ 可选 `scripts/`、`references/`） |
 
 ### 技能清单
 
@@ -42,7 +42,7 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 |---|---|
 | `math-figure` | matplotlib 中文 + 数学公式混排教学图，带 mathtext 报错对照与越界/重叠自检 |
 | `chinese-pdf-report` | reportlab 中文 PDF 报告（JSON → A4 排版引擎） |
-| `physics-sim-video` | 把物理题做成带中文标注的模拟视频（离屏渲染 + 编码流程） |
+| `physics-sim-html` | 把物理题做成单文件 HTML 交互动画（Canvas，播放/拖动/变速/关键帧），产物进 `shared/教学资源/物理/模拟动画/` |
 
 **教学工具**
 
@@ -51,6 +51,8 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 | `dictation-sheet` | 英语短文 → Vim 风四档递进挖词默写单（单文件 HTML，可打印） |
 | `exam-vocab` | 英语试卷 → 按 CEFR 分级的生词表 HTML（需牛津高阶词典索引） |
 | `listening-audio-analysis` | 听力音频转写成中英对照原文，结合试卷照片做逐题解析 |
+| `paper-report` | 试卷扫描 + 答案 → 可打印的 A4 分析报告（得分结构 / 错因 / 提分建议） |
+| `wenyan-zhuyin` | 文言文段落 → 注音背诵版 HTML（ruby 拼音 + 释义 + 骨架 + 自测） |
 
 **工程纪律**
 
@@ -73,19 +75,40 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 
 ---
 
-## projects/教学模拟/ — 课堂演示
+## projects/学习资源/ — 教学资源（按学科）
 
-单文件 HTML / 纯前端，双击即开，无需联网。
+单文件 HTML / 纯前端，双击即开，无需联网。本地源目录是 `/var/minis/shared/教学资源/`，
+由 `minis-github-sync` 同步到这里；每个成品一个目录，主文件固定 `index.html`。
+
+### 物理
 
 | 条目 | 知识点 | 形态 |
 |---|---|---|
-| [CO2制甲醇演示](projects/教学模拟/CO2制甲醇演示/) | CO₂ 加氢制甲醇的分流机制与速率 | 双页 HTML |
-| [凹槽传送带动画](projects/教学模拟/凹槽传送带动画/) | 相对运动 / 传送带模型 | HTML + CSS + JS |
-| [圆环三球](projects/教学模拟/圆环三球/) | 圆周运动、约束与能量 | 动画 + 解法页 |
-| [波沙盒](projects/教学模拟/波沙盒/) | 波的干涉、衍射（惠更斯） | Three.js 3D 沙盒 |
-| [圆环碰撞.html](projects/教学模拟/圆环碰撞.html) | 三球圆环 · 运动动画 | 单文件 |
-| [摆的沙盒.html](projects/教学模拟/摆的沙盒.html) | 单摆 / 动铰摆 | 单文件 |
-| [斜面圆弧动铰摆.html](projects/教学模拟/斜面圆弧动铰摆.html) | 斜面 + 圆弧 + 动铰摆复合运动 | 单文件 |
+| [波沙盒](projects/学习资源/物理/模拟动画/wave-sandbox/) | 波的干涉、衍射（惠更斯） | Three.js 3D 沙盒 |
+| [圆环三球](projects/学习资源/物理/模拟动画/ring3/) | 圆周运动、约束与能量 | 动画 + 解法页 |
+| [斜面圆弧动铰摆](projects/学习资源/物理/模拟动画/ramp-hinge/) | 斜面 + 圆弧 + 动铰摆复合运动 | 单文件 |
+| [摆的沙盒](projects/学习资源/物理/模拟动画/pendulum-sandbox/) | 单摆 / 动铰摆 | 单文件 |
+| [凹槽传送带](projects/学习资源/物理/模拟动画/belt-groove/) | 相对运动 / 传送带模型 | HTML + CSS + JS |
+| [双环双摆](projects/学习资源/物理/模拟动画/two-rings.html) | 约束动力学、碰撞 | 单文件 |
+
+### 化学
+
+| 条目 | 知识点 | 形态 |
+|---|---|---|
+| [CO₂ 制甲醇](projects/学习资源/化学/模拟动画/co2-meoh/) | CO₂ 加氢制甲醇的分流机制与速率 | 双页 HTML |
+
+### 语文
+
+| 条目 | 内容 | 形态 |
+|---|---|---|
+| [《离骚》评屈原段](projects/学习资源/语文/注音背诵/lisao-ping/) | 逐句注音、释义、背诵骨架 | 单文件 HTML，A4 |
+| [《屈原列传》第三段](projects/学习资源/语文/注音背诵/quyuan-p3/) | 同上 | 单文件 HTML，A4 |
+
+### 英语
+
+| 条目 | 内容 | 形态 |
+|---|---|---|
+| [读后续写默写单](projects/学习资源/英语/默写单/leo-mrs-gable/) | 四档递进挖词（12/20/30/49 空） | 单文件 HTML |
 
 ---
 
@@ -103,5 +126,5 @@ Minis 是 iOS 上的 AI 助手，内置 iSH / Alpine Linux 环境，可以跑真
 ## 说明
 
 - 代码以实用为主，注释是给自己看的，不保证对外可读性。
-- 教学模拟里的 `.html` 多为一次性作品，数值与题意对齐某个具体题目，泛用性有限。
+- 学习资源里的 `.html` 多为一次性作品，数值与题意对齐某个具体题目，泛用性有限。
 - `minis/skills` 里的经验条目多来自实际踩坑，换环境未必复现。
