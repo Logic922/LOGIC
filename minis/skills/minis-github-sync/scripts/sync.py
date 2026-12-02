@@ -28,6 +28,8 @@ TEACH_PREFIX = "projects/学习资源/"
 SYNC_PREFIXES = ("minis/", TEACH_PREFIX)
 # 教学资源里不该上线上站点的东西
 TEACH_SKIP_EXT = (".pyc", ".tmp", ".bak", ".log", ".swp", ".db", ".sqlite", "~")
+# 用户要求：英语资料只留本地，不上传（2026-12-02）
+TEACH_EXCLUDE_TOP = ("英语",)
 REPO = os.environ.get("MINIS_SYNC_REPO") or "Logic922/LOGIC"
 BRANCH = os.environ.get("MINIS_SYNC_BRANCH") or "main"
 TOKEN = os.environ.get("GITHUB_PAT", "")
@@ -123,7 +125,9 @@ def collect_local(with_logs=False, with_teach=True):
                 files["minis/logs/" + n] = os.path.join(MEM, n)
     if with_teach and os.path.isdir(TEACH):
         for root, dirs, names in os.walk(TEACH):
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            top = os.path.relpath(root, TEACH) == "."
+            dirs[:] = [d for d in dirs if not d.startswith(".")
+                       and not (top and d in TEACH_EXCLUDE_TOP)]
             for n in names:
                 if n.startswith(".") or n.endswith(TEACH_SKIP_EXT):
                     continue
