@@ -1,7 +1,7 @@
 ---
 name: minis-github-sync
-version: 1.1.0
-description: 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库（默认 Logic922/LOGIC 的 minis/ 目录），并把 /var/minis/shared/教学资源/ 同步到仓库 projects/学习资源/（即个人主页展示的教学资源），同时检查本地与线上差异。用于「同步技能到仓库」「备份 minis 配置」「更新 github 仓库」「把 skill 推上去」「同步教学资源/教学制作」「看看仓库和本地差什么」等请求。
+version: 1.2.0
+description: 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库（默认 Logic922/LOGIC 的 minis/ 目录），并把 /var/minis/shared/教学资源/ 同步到仓库 projects/学习资源/（即个人主页展示的教学资源），同时检查本地与线上差异，并在同步后核对主页「学习资源」条目是否与仓库资源一一对应。用于「同步技能到仓库」「备份 minis 配置」「更新 github 仓库」「把 skill 推上去」「同步教学资源/教学制作」「看看仓库和本地差什么」等请求。
 triggers: 同步仓库,备份minis,更新github,推送技能,同步教学资源
 ---
 
@@ -35,6 +35,24 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 对应线上 `projects/学习资源/物理/模拟动画/x/index.html`，主页链接即指向后者。所以
 改完产物直接 `sync.py push` 就完成发布，不需要另走一次上传。
 
+### 主页条目（同步完必须对一遍）
+
+主页 `/var/minis/mounts/HTML5builder/logicmokou/index.html` 的 `const DB` 里，「学习资源」是手写条目，逐个指向 `projects/学习资源/…`。教学资源增删后主页不会自动跟着变，所以**每次同步完都要核对一遍**：
+
+- 每个可访问页面一个条目：目录页 `.../<slug>/index.html`，或独立页 `.../x.html`；
+- `test.html`、`README.md`、`minis/skills/*/assets/*.html` 不进主页；
+- 条目大小写**整个目录**的总字节（例：`ring3/` = `anim.html` + `anim.js` = 17K），不是单个 html；
+- 描述别和相邻条目重复（动画条目不要写「附第 (3) 问解法」，解法已单列就不重复）；
+- 失效条目（主页有、资源已删）要删掉。
+
+自查命令（只报告，不改文件）：
+
+```sh
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py home
+```
+
+输出 `[主页] 学习资源条目与仓库一致（N 个）` 才算同步完整；有「未列出 / 失效」就改 DB，再把主页 `index.html` 推上去（用 `github-api-ops` 的 `gh.py put index.html:index.html`）。
+
 - 教学资源默认参与同步；只想推技能时加 `--no-teach`。
 - **`教学资源/英语/` 只同步 `重点背诵/`**（用户 2026-12-06 改口径）：脚本 `TEACH_WHITELIST_TOP = {"英语": ("重点背诵",)}`，
   生词表/词典/默写单永不上传。其余学科整棵子树照常同步。
@@ -51,6 +69,7 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py status            # 只看差异（含教学资源）
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py status --no-teach # 只看技能/人格差异
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异（推送前必须拿到用户确认）
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py home     # 只查主页条目差集（推送后必跑）
 # 需要删线上文件时（用户明确点头后）：push --prune-prefix=minis/skills/wenyan-zhuyin/ [--prune-prefix=…]
 ```
 
@@ -61,7 +80,8 @@ python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异
 3. 三分：`NEW`（本地新增）、`DIFF`（内容变化）、`ORPHAN`（线上有、本地已删）；
 4. 差异路径前缀两套：`minis/…` 与 `projects/学习资源/…`，同一 commit 推完；
 5. 有差异才推：逐个 `POST /git/blobs`（base64）→ `POST /git/trees`（`base_tree` = 当前 head 的 tree）→ `POST /git/commits` → `PATCH /git/refs/heads/{branch}`；
-6. 推完重新拉树，逐文件比对 sha，输出「线上文件数 N / 不一致 [ ]」。
+6. 推完重新拉树，逐文件比对 sha，输出「线上文件数 N / 不一致 [ ]」；
+7. 再跑 `home` 检查（`push` 结束会自动附带），把「未列出 / 失效」的资源反映到主页 DB，改了主页就顺手推 `index.html`。
 
 ## 三、硬性纪律（每条都踩过坑）
 
@@ -71,6 +91,7 @@ python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异
 4. **一次 commit 推完所有改动**，commit message 说明改了什么（`sync minis skills: add X, refresh Y`）。
 5. 推完必须校验 sha 一致，把 commit sha 报给用户。
 6. 临时文件（脚本外的 json、对比用副本）用完删掉。
+7. **同步教学资源后必须核对主页条目**：跑 `sync.py home`，差异清零（或明确向用户说明为什么不加）；只改 DB 和主页 index.html，别顺手改版式。
 
 ## 四、README 维护
 
@@ -95,4 +116,5 @@ skills 有增删时脚本会自动重写 README 再一起提交。
 - [ ] 没有把临时产物（/tmp 下、workspace 里的中间文件）混进 skills
 - [ ] 教学资源目录里没有混入调试图/临时帧/备份文件（脚本按扩展名过滤，但定稿前自己看一眼）
 - [ ] 推送后 sha 校验全过
+- [ ] `sync.py home` 显示「学习资源条目与仓库一致」（新增进主页、删除的条目已移除）
 - [ ] 删除/改动结构的操作已获用户确认

@@ -8,6 +8,7 @@
     python3 sync.py status [--with-logs] [--no-teach]   # 只看差异
     python3 sync.py push   [--with-logs] [--no-teach] [--yes] # 提交差异（--yes 跳过确认提示）
     python3 sync.py verify [--no-teach]                 # 只校验线上与本地 sha 是否一致
+    python3 sync.py home   [--no-teach]                 # 只检查主页条目与教学资源的差集
 
 凭据: 环境变量 GITHUB_PAT（必需）。仓库: MINIS_SYNC_REPO（默认 Logic922/LOGIC）、
 MINIS_SYNC_BRANCH（默认 main）。不依赖 git 命令，blob sha 由 hashlib 计算。
@@ -246,6 +247,88 @@ def readme_change(with_logs=False):
     return changed, new
 
 
+# ---------- 主页条目检查（同步后要保证主页 DB 与仓库资源一致） ----------
+HOME_INDEX = "/var/minis/mounts/HTML5builder/logicmokou/index.html"
+
+
+def home_entries():
+    """主页 DB 里所有 projects/学习资源/ 的 u 路径；没有主页文件时返回 None。"""
+    if not os.path.exists(HOME_INDEX):
+        return None
+    txt = open(HOME_INDEX, encoding="utf-8").read()
+    return set(re.findall(r"u:'(projects/学习资源/[^']+)'", txt))
+
+
+def _dir_size(path):
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+def home_resources(with_teach=True):
+    """教学资源里「给人看的页面」：{仓库路径: 字节数}。目录页按整目录合计，独立页按文件。"""
+    out = {}
+    if not with_teach or not os.path.isdir(TEACH):
+        return out
+    for root, dirs, files in os.walk(TEACH):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        rel = os.path.relpath(root, TEACH)
+        parts = [] if rel == "." else rel.split(os.sep)
+        if parts and parts[0] in TEACH_EXCLUDE_TOP:
+            dirs[:] = []
+            continue
+        allow = TEACH_WHITELIST_TOP.get(parts[0]) if parts else None
+        if allow is not None:
+            if len(parts) == 1:
+                dirs[:] = [d for d in dirs if d in allow]
+            elif parts[1] not in allow:
+                dirs[:] = []
+                continue
+        for n in files:
+            if not n.lower().endswith((".html", ".htm")) or n == "test.html":
+                continue
+            local = os.path.join(root, n)
+            size = _dir_size(root) if n == "index.html" else os.path.getsize(local)
+            out[TEACH_PREFIX + os.path.relpath(local, TEACH).replace(os.sep, "/")] = size
+    return out
+
+
+def _size_text(n):
+    if n >= 1024 * 1024:
+        return "%.1fM" % (n / 1048576.0)
+    return "%dK" % max(1, round(n / 1024.0))
+
+
+def report_home(with_teach=True):
+    """报告主页条目与教学资源的差集。只提示，不改文件。"""
+    entries = home_entries()
+    if entries is None:
+        print("[主页] 未找到 %s，跳过条目检查" % HOME_INDEX)
+        return
+    res = home_resources(with_teach)
+    missing = sorted(p for p in res if p not in entries)
+    stale = sorted(p for p in entries if p not in res)
+    if not res:
+        print("[主页] 教学资源未参与本次检查")
+    if missing:
+        print("[主页] 未列出的资源 %d 个：" % len(missing))
+        for p in missing:
+            print("  %-8s %s" % (_size_text(res[p]), p))
+    if stale:
+        print("[主页] 主页有、资源里没有（失效条目）%d 个：" % len(stale))
+        for p in stale:
+            print("  " + p)
+    if missing or stale:
+        print("[主页] 更新 %s 的 DB 条目后再推 index.html（大小按目录总量，不按单个 html）" % HOME_INDEX)
+    elif res:
+        print("[主页] 学习资源条目与仓库一致（%d 个）" % len(res))
+
+
 def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     new, changed, orphan = diff_files(with_logs, with_teach)
     rchg, _ = readme_change(with_logs)
@@ -262,6 +345,8 @@ def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s%s" % (
         total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)",
         "" if with_teach else "；教学资源未包含"))
+    if with_teach:
+        report_home(with_teach)
     return total
 
 
@@ -307,6 +392,8 @@ def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=
     api("/repos/%s/git/refs/heads/%s" % (REPO, BRANCH), "PATCH",
         {"sha": commit["sha"], "force": False})
     print("COMMIT " + commit["sha"])
+    if with_teach:
+        report_home(with_teach)
     verify(quiet=True)
 
 
@@ -339,6 +426,8 @@ def main():
         cmd_push(with_logs, "--yes" in flags, with_teach, prune)
     elif cmd == "verify":
         sys.exit(0 if verify(False, with_teach) else 1)
+    elif cmd == "home":
+        report_home(with_teach)
     else:
         sys.exit(__doc__)
 
