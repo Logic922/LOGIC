@@ -27,7 +27,7 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 ├── 物理/模拟动画/<slug>/index.html
 ├── 化学/模拟动画/<slug>/index.html
 ├── 语文/注音背诵/<slug>/index.html
-├── 英语/              # 仅本地，永不上传
+├── 英语/重点背诵/<slug>/index.html    # 英语只同步这一棵子树
 └── 数学/配图|试卷分析/…
 ```
 
@@ -36,8 +36,8 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 改完产物直接 `sync.py push` 就完成发布，不需要另走一次上传。
 
 - 教学资源默认参与同步；只想推技能时加 `--no-teach`。
-- **`教学资源/英语/` 永不上传**（用户 2026-12-02 明令）：脚本里 `TEACH_EXCLUDE_TOP = ("英语",)`
-  直接跳过，任何情况下都不要把英语资料推到 GitHub 或 Pages。
+- **`教学资源/英语/` 只同步 `重点背诵/`**（用户 2026-12-06 改口径）：脚本 `TEACH_WHITELIST_TOP = {"英语": ("重点背诵",)}`，
+  生词表/词典/默写单永不上传。其余学科整棵子树照常同步。
 - 跳过 `.pyc/.tmp/.bak/.log/.swp/*~` 与隐藏文件。
 - 线上独有（本地已删）的教学资源文件同样只报告、不自动删。
 
@@ -51,6 +51,7 @@ projects/学习资源/                      # ← /var/minis/shared/教学资源
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py status            # 只看差异（含教学资源）
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py status --no-teach # 只看技能/人格差异
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异（推送前必须拿到用户确认）
+# 需要删线上文件时（用户明确点头后）：push --prune-prefix=minis/skills/wenyan-zhuyin/ [--prune-prefix=…]
 ```
 
 脚本做的事：

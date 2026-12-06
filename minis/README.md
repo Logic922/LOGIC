@@ -32,7 +32,8 @@ minis/
 | `minis-github-sync` | 把 /var/minis 下的技能库、GLOBAL.md、SOUL.md 同步/备份到 GitHub 仓库… |
 | `github-api-ops` | 在 iSH 里用 GitHub REST API 读写仓库：列目录、取文件、多文件一次 commit 上传、删除、看提交历史… |
 | `physics-sim-html` | 把物理题/物理过程做成可交互的**单文件 HTML 动画**（Canvas 2D，不交付视频） |
-| `wenyan-zhuyin` | 把文言文段落做成「注音背诵版」单文件 HTML：ruby 拼音 + 逐句释义 + 背诵骨架 + 易错字音表 + 无注音自测，A4 可打印 |
+| `wenyan-zhuyin` | 把文言文段落做成「注音背诵版」单文件 HTML：ruby 拼音 + 逐句释义 + 背诵骨架 + 易错字音表 + 无注音自测，A4 可打印 | （已移除）
+| `recite-sheet` | 把课文做成「背诵版」单文件 HTML（A4 可打印） |
 
 ## 使用
 

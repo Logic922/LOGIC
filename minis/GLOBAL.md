@@ -112,3 +112,10 @@
 - 单文件 HTML 用法：`@font-face{font-family:'FZSJ-YANZQKS';src:url('minis://shared/fonts/FZSJ-YANZQKS.woff2') format('woff2')}`，`body{font-family:'FZSJ-YANZQKS',serif}`。对外分发需自包含时再按用字子集化 base64（字体大，非必要不做）。
 - 缺字（字体确实没有的 30 个符号）：`　・±÷√≈≠≤≥°℃￠￡‰§№★○●◆□※→①②③ⅠⅡⅢ￣`，遇到时单独指定回退字体（如 `font-family:'FZSJ-YANZQKS','Songti SC',serif`）。
 - **版权**：方正手迹为商业字库，仅作本地排版参考，不要上传到公开仓库/Pages/分享链接。
+
+## 13. Alpine 定期更新（2026-12-05 用户明令）
+- **本机 Alpine 要定期更新系统包**，用户说"更新 alpine / 更新系统"就走本流程，不必再问；顺手在长期未更新（超过一个月）时主动提一句。
+- **范围只限当前分支内的小版本升级**（如 3.21.8 → 3.21.10）：`/etc/apk/repositories` 指向 `repo.huaweicloud.com/alpine/v3.21/{main,community}`，**不改镜像源、不跨大版本（3.21 → 3.22 必须先问用户）**。
+- **标准流程**：① `apk update` → ② `apk version -l '<'` 看清单，确认全是 patch 级、无删包 → ③ 备份 `apk info -v` 与 `/etc/apk/world` 到 `/root/apkbackup/` → ④ 先升核心 11 件（musl、musl-utils、busybox、busybox-binsh、busybox-extras、alpine-release、apk-tools、zlib、ca-certificates、ca-certificates-bundle、ssl_client），升完立刻自检 shell/apk/python/curl → ⑤ 再 `apk upgrade --no-progress` 升其余 → ⑥ `apk fix --simulate` + 实测 python 的 zlib/gzip + curl 联网 + 关键工具（rg/ffmpeg/git/node）。
+- **判据**：`apk version -l '<'` 输出为空、`apk fix --simulate` 报 OK、world 文件与备份一致，三条同时满足才算完成。
+- **注意**：iSH 上的 `apk check` 不支持 `--no-progress`；升级前看电量/低电量模式，`/var/cache/apk` 索引可留不必删。完成后如实报版本变化表。

@@ -28,8 +28,10 @@ TEACH_PREFIX = "projects/学习资源/"
 SYNC_PREFIXES = ("minis/", TEACH_PREFIX)
 # 教学资源里不该上线上站点的东西
 TEACH_SKIP_EXT = (".pyc", ".tmp", ".bak", ".log", ".swp", ".db", ".sqlite", "~")
-# 用户要求：英语资料只留本地，不上传（2026-12-02）
-TEACH_EXCLUDE_TOP = ("英语",)
+# 教学资源整科不上传的顶层目录（当前无）
+TEACH_EXCLUDE_TOP = ()
+# 用户要求（2026-12-06）：英语只上传「课文背诵」(重点背诵) 这棵子树，生词表/词典/默写单留在本地
+TEACH_WHITELIST_TOP = {"英语": ("重点背诵",)}
 REPO = os.environ.get("MINIS_SYNC_REPO") or "Logic922/LOGIC"
 BRANCH = os.environ.get("MINIS_SYNC_BRANCH") or "main"
 TOKEN = os.environ.get("GITHUB_PAT", "")
@@ -125,9 +127,19 @@ def collect_local(with_logs=False, with_teach=True):
                 files["minis/logs/" + n] = os.path.join(MEM, n)
     if with_teach and os.path.isdir(TEACH):
         for root, dirs, names in os.walk(TEACH):
-            top = os.path.relpath(root, TEACH) == "."
-            dirs[:] = [d for d in dirs if not d.startswith(".")
-                       and not (top and d in TEACH_EXCLUDE_TOP)]
+            rel = os.path.relpath(root, TEACH)
+            parts = [] if rel == "." else rel.split(os.sep)
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            if parts and parts[0] in TEACH_EXCLUDE_TOP:
+                dirs[:] = []
+                continue
+            allow = TEACH_WHITELIST_TOP.get(parts[0]) if parts else None
+            if allow is not None:
+                if len(parts) == 1:
+                    dirs[:] = [d for d in dirs if d in allow]
+                elif parts[1] not in allow:
+                    dirs[:] = []
+                    continue
             for n in names:
                 if n.startswith(".") or n.endswith(TEACH_SKIP_EXT):
                     continue
@@ -234,7 +246,7 @@ def readme_change(with_logs=False):
     return changed, new
 
 
-def cmd_status(with_logs=False, with_teach=True):
+def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     new, changed, orphan = diff_files(with_logs, with_teach)
     rchg, _ = readme_change(with_logs)
     for p, _ in new:
@@ -242,7 +254,8 @@ def cmd_status(with_logs=False, with_teach=True):
     for p, _ in changed:
         print("DIFF  " + p)
     for p in orphan:
-        print("ORPHAN(线上独有,不删) " + p)
+        tag = "ORPHAN(将删除) " if any(p.startswith(x) for x in prune_prefixes) else "ORPHAN(线上独有,不删) "
+        print(tag + p)
     if rchg:
         print("DIFF  minis/README.md")
     total = len(new) + len(changed) + (1 if rchg else 0)
@@ -252,17 +265,21 @@ def cmd_status(with_logs=False, with_teach=True):
     return total
 
 
-def cmd_push(with_logs=False, assume_yes=False, with_teach=True):
+def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=()):
     new, changed, orphan = diff_files(with_logs, with_teach)
+    pruned = sorted(p for p in orphan if any(p.startswith(x) for x in prune_prefixes))
     rchg, readme_text = readme_change(with_logs)
     items = new + changed
-    if not items and not rchg:
+    if not items and not rchg and not pruned:
         print("无差异，无需推送。")
         return
     print("将推送 %d 个文件：%s" % (len(items) + (1 if rchg else 0),
                                 ", ".join([p for p, _ in items] + (["minis/README.md"] if rchg else []))))
-    if orphan:
-        print("注意：线上独有（不会删除）：" + ", ".join(orphan))
+    if pruned:
+        print("将删除线上 %d 个文件：%s" % (len(pruned), ", ".join(pruned)))
+    rest = [p for p in orphan if p not in pruned]
+    if rest:
+        print("注意：其余线上独有（不会删除）：" + ", ".join(rest))
     if not assume_yes and sys.stdin.isatty():
         if input("确认推送? [y/N] ").strip().lower() not in ("y", "yes"):
             print("已取消。")
@@ -277,10 +294,14 @@ def cmd_push(with_logs=False, assume_yes=False, with_teach=True):
         blob = api("/repos/%s/git/blobs" % REPO, "POST",
                    {"content": base64.b64encode(data).decode(), "encoding": "base64"})
         entries.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    for path in pruned:
+        entries.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
     tree = api("/repos/%s/git/trees" % REPO, "POST", {"base_tree": head, "tree": entries})
     msg = "sync minis: %d file(s) (%s)" % (
         len(entries), ", ".join(sorted({p.split("/")[2] if p.startswith("minis/skills/") else p.split("/")[1]
                                        for p, _ in payloads}))[:200])
+    if pruned:
+        msg += " [prune %d]" % len(pruned)
     commit = api("/repos/%s/git/commits" % REPO, "POST",
                  {"message": msg, "tree": tree["sha"], "parents": [head]})
     api("/repos/%s/git/refs/heads/%s" % (REPO, BRANCH), "PATCH",
@@ -311,10 +332,11 @@ def main():
     cmd = cmds[0] if cmds else "status"
     with_logs = "--with-logs" in flags
     with_teach = "--no-teach" not in flags
+    prune = tuple(a.split("=", 1)[1] for a in args if a.startswith("--prune-prefix="))
     if cmd == "status":
-        cmd_status(with_logs, with_teach)
+        cmd_status(with_logs, with_teach, prune)
     elif cmd == "push":
-        cmd_push(with_logs, "--yes" in flags, with_teach)
+        cmd_push(with_logs, "--yes" in flags, with_teach, prune)
     elif cmd == "verify":
         sys.exit(0 if verify(False, with_teach) else 1)
     else:
