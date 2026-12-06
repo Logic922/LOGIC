@@ -371,7 +371,10 @@ function buildFlat(){
     });
   });
   flat.push({type:'credits'});
-  if (creditsOpen) CRED.forEach(function(_, ri){ flat.push({type:'cline', r:ri}); });
+  if (creditsOpen){
+    CRED.forEach(function(_, ri){ flat.push({type:'cline', r:ri}); });
+    for (var ti = 0; ti < 4; ti++) flat.push({type:'cline', blank:true, r:ti});
+  }
   if (focus >= flat.length) focus = flat.length - 1;
   if (focus < 0) focus = 0;
 }
@@ -404,6 +407,12 @@ function render(){
               '<span class="mk">'+(i===focus?'❯':'')+'</span>' +
               '<span class="ar">'+(creditsOpen?'▾':'▸')+'</span>' +
               '<span class="nm">致谢</span></div>';
+    } else if (it.type === 'cline' && it.blank){
+      html += '<div class="cline blank'+(i===focus?' focus':'')+'" data-i="'+i+'">' +
+              '<span class="ln">&nbsp;</span>' +
+              '<span class="q">~</span>' +
+              '<span class="k"></span>' +
+              '<span class="tx"><span class="blk"></span></span></div>';
     } else if (it.type === 'cline'){
       var c = CRED[it.r];
       html += '<div class="cline'+(i===focus?' focus':'')+'" data-i="'+i+'">' +
@@ -420,12 +429,6 @@ function render(){
               '<span class="meta">'+esc(x.s||'')+'</span>' +
               '<span class="desc">'+esc(x.d||'')+'</span></div>';
     }
-  }
-  if (creditsOpen){
-    html += '<div class="cline blank"><span class="ln">&nbsp;</span>' +
-            '<span class="q">~</span><span class="k"></span><span class="tx"></span></div>' +
-            '<div class="cline blank"><span class="ln">&nbsp;</span>' +
-            '<span class="q">~</span><span class="k"></span><span class="tx"></span></div>';
   }
   menuEl.innerHTML = html;
   renderDetails();
@@ -473,7 +476,7 @@ function renderDetails(){
   } else if (it.type === 'cline'){
     detEl.innerHTML =
       '<div><span class="k">buffer </span><span class="d">credits</span>' +
-      '<span class="k">  line </span><span class="d">'+(it.r+1)+'/'+CRED.length+'</span></div>' +
+      '<span class="k">  line </span><span class="d">'+(it.blank ? (CRED.length+it.r+1) : (it.r+1))+'/'+(CRED.length+4)+'</span></div>' +
       '<div class="hint">h/l 移动列　j/k 切换行　Esc / ↵ 收起</div>';
   } else {
     var x = itemsOf(it.g, it.s)[it.r];
@@ -544,6 +547,19 @@ function placeCursor(){
   var blk = row.querySelector('.blk');
   var tx = row.querySelector('.tx');
   if (!blk || !tx) return null;
+  /* 空行符 ~：光标落在 ~ 上，不放在空白正文列 */
+  if (row.classList.contains('blank')){
+    var q = row.querySelector('.q');
+    if (q){
+      var qr = q.getBoundingClientRect(), tr0 = tx.getBoundingClientRect();
+      blk.style.left = (qr.left - tr0.left) + 'px';
+      blk.style.top = (qr.top - tr0.top) + 'px';
+      blk.style.width = qr.width + 'px';
+      blk.style.height = qr.height + 'px';
+      resetBlink(blk);
+      return blk;
+    }
+  }
   var node = txTextNode(tx);
   var n = node ? node.data.length : 0;
   if (!n){ blk.style.left = '0px'; blk.style.width = '1ch'; resetBlink(blk); return blk; }
