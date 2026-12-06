@@ -190,7 +190,6 @@ const PATH      = "school/homework.png";
 const META_PATH = "school/homework.meta.json";
 const BRANCH    = "main";
 const API       = `https://api.github.com/repos/${REPO}/contents/`;
-const FILE_PAGE = `https://github.com/${REPO}/blob/${BRANCH}/${PATH}`;
 /* ============================================== */
 
 const $ = id => document.getElementById(id);
@@ -434,11 +433,10 @@ async function loadImage(force){
 
 /* ---------- 操作项（与主页菜单同一套交互） ---------- */
 const ITEMS = [
-  { n:'打开原图', d:'新标签页打开 GitHub 文件页', run(){ window.open(FILE_PAGE, '_blank', 'noopener'); } },
+  { n:'保存图片', d:'调起系统面板 → 存储到照片',  run(){ saveImage(); } },
   { n:'重新载入', d:'强制重新下载（不看 sha）',   run(){ reload(); } },
   { n:'上传作业', d:'换一张新的作业截图',        run(){ location.href = 'upload.html'; } },
-  { n:'返回主页', d:'回到 logicmokou 主页',      run(){ location.href = '../index.html'; } },
-  { n:'保存图片', d:'调起系统面板 → 存储到照片',  run(){ saveImage(); } }
+  { n:'返回主页', d:'回到 logicmokou 主页',      run(){ location.href = '../index.html'; } }
 ];
 let focus = 0;
 
