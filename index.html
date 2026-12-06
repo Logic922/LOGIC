@@ -106,7 +106,8 @@ body{
 .item.focus{background:var(--sel);color:var(--selfg)}
 .item.focus .mk{color:var(--selfg)}
 .item.focus .ar{color:#3c5f6b}
-.item.focus .nm{color:var(--selfg);font-weight:700}
+.item.focus .nm,
+.item.focus.leaf.under .nm{color:var(--selfg);font-weight:700}
 .item.focus .cnt,.item.focus .meta,.item.focus .desc{color:#2f4c56}
 
 /* 分隔线 + details */
@@ -198,9 +199,9 @@ body{
   position:absolute;left:0;top:0;width:1ch;height:1.1em;
   background:#e0e2e8;mix-blend-mode:difference;
   visibility:hidden;pointer-events:none;
-  animation:blink 1.05s steps(1) infinite;
 }
 .cline.focus .blk{visibility:visible}
+.cline.focus .blk.blink{animation:blink 1.05s steps(1) infinite}
 .cline.blank .ln,.cline.blank .q{color:var(--faint)}
 @media (max-width:640px){
   .cline{padding-left:1ch}
@@ -288,8 +289,9 @@ const DB = [
   ]},
   { id:'learn', label:'学习资源', items:[
     { n:'物理', t:'sub', d:'力学、振动与波的交互演示，可拖动参数', items:[
-      { n:'waves', s:'1.2M', t:'dir', d:'波的干涉与衍射，可以拖波源', u:'projects/学习资源/物理/模拟动画/wave-sandbox/index.html' },
-      { n:'ring3', s:'17K', t:'dir', d:'圆环内三球的圆周运动，附第 (3) 问解法', u:'projects/学习资源/物理/模拟动画/ring3/anim.html' },
+      { n:'waves', s:'636K', t:'dir', d:'波的干涉与衍射，可以拖波源', u:'projects/学习资源/物理/模拟动画/wave-sandbox/index.html' },
+      { n:'ring3', s:'17K', t:'dir', d:'圆环内三球的圆周运动，可拖动观察', u:'projects/学习资源/物理/模拟动画/ring3/anim.html' },
+      { n:'ring3-解法', s:'14K', t:'file', d:'第 (3) 问的优雅解法，与上面的动画对照看', u:'projects/学习资源/物理/模拟动画/ring3/第3问优雅解法.html' },
       { n:'ramp-hinge', s:'22K', t:'dir', d:'斜面、圆弧、动铰摆的衔接', u:'projects/学习资源/物理/模拟动画/ramp-hinge/index.html' },
       { n:'pendulum', s:'24K', t:'dir', d:'单摆和动铰摆，参数随便拖', u:'projects/学习资源/物理/模拟动画/pendulum-sandbox/index.html' },
       { n:'belt', s:'34K', t:'dir', d:'凹槽 A、滑块 B、传送带 C 的相对运动', u:'projects/学习资源/物理/模拟动画/belt-groove/index.html' },
@@ -300,8 +302,12 @@ const DB = [
       { n:'co2-meoh', s:'15K', t:'dir', d:'CO₂ 加氢制甲醇的分流与速率', u:'projects/学习资源/化学/模拟动画/co2-meoh/index.html' }
     ]},
     { n:'语文', t:'sub', d:'文言文注音背诵版，A4 可打印', items:[
+      { n:'过秦论·上篇', s:'24K', t:'dir', d:'全文注音背诵版，附逐句释义与易错字音', u:'projects/学习资源/语文/注音背诵/guoqin-lun/index.html' },
       { n:'离骚·评屈原段', s:'10K', t:'dir', d:'《国风》好色而不淫…虽与日月争光可也，逐句注音与释义', u:'projects/学习资源/语文/注音背诵/lisao-ping/index.html' },
       { n:'屈原列传·第三段', s:'10K', t:'dir', d:'课本第三段注音背诵版', u:'projects/学习资源/语文/注音背诵/quyuan-p3/index.html' }
+    ]},
+    { n:'英语', t:'sub', d:'课文重点句背诵，搭配在原文上划重点', items:[
+      { n:'genes-unit3', s:'18K', t:'dir', d:'Unit 3 重点句背诵，句中标出必背搭配', u:'projects/学习资源/英语/重点背诵/genes-unit3/index.html' }
     ]}
   ]},
   { id:'toys', label:'小玩意', items:[
@@ -371,6 +377,7 @@ function buildFlat(){
 }
 
 function render(){
+  stopHold();
   buildFlat();
   var html = '';
   for (var i=0;i<flat.length;i++){
@@ -521,6 +528,15 @@ function txTextNode(tx){
   return null;
 }
 
+/* 光标移动时常亮，停住 700ms 后才开始闪 */
+let blinkTimer = 0;
+function resetBlink(blk){
+  if (!blk) return;
+  blk.classList.remove('blink');
+  clearTimeout(blinkTimer);
+  blinkTimer = setTimeout(function(){ blk.classList.add('blink'); }, 700);
+}
+
 /* vim 光标：块叠在正文当前字符上，位置用 Range 实测（等宽网格里中英混排也准） */
 function placeCursor(){
   var row = menuEl.querySelector('.cline.focus');
@@ -530,7 +546,7 @@ function placeCursor(){
   if (!blk || !tx) return null;
   var node = txTextNode(tx);
   var n = node ? node.data.length : 0;
-  if (!n){ blk.style.left = '0px'; blk.style.width = '1ch'; return blk; }
+  if (!n){ blk.style.left = '0px'; blk.style.width = '1ch'; resetBlink(blk); return blk; }
   var col = Math.max(0, Math.min(cursorCol, n - 1));   /* 期望列只用于本行，不写回 */
   var rg = document.createRange();
   rg.setStart(node, col);
@@ -541,6 +557,7 @@ function placeCursor(){
   blk.style.top = (r.top - t.top) + 'px';
   blk.style.width = r.width + 'px';
   blk.style.height = r.height + 'px';
+  resetBlink(blk);
   return blk;
 }
 
@@ -565,6 +582,29 @@ function moveCol(d){
   cursorCol = Math.max(0, Math.min(cursorCol, Math.max(0, n - 1)));
   placeCursor();
   pushRect(trailTarget());
+}
+
+/* 按住 h/l / ←→：单步之后 320ms 进入连发，再加速到每 16ms 一列 */
+let holdDir = 0, holdDelay = 0, holdTick = 0, holdStep = 0;
+function stopHold(){
+  clearTimeout(holdDelay); clearInterval(holdTick);
+  holdDelay = holdTick = 0; holdDir = 0; holdStep = 0;
+}
+function startHold(dir){
+  if (holdDir === dir) return;      /* 系统重复的 keydown 不重置节奏 */
+  stopHold();
+  holdDir = dir;
+  moveCol(dir);
+  holdDelay = setTimeout(function(){
+    holdStep = 0;
+    holdTick = setInterval(function(){
+      moveCol(holdDir);
+      if (++holdStep === 10){
+        clearInterval(holdTick);
+        holdTick = setInterval(function(){ moveCol(holdDir); }, 16);
+      }
+    }, 30);
+  }, 320);
 }
 
 function scrollToFocus(){
@@ -742,13 +782,13 @@ function onKey(e){
 
   if (!bootDone){ markBootDone(); if (typeof skipBoot === 'function') skipBoot(); return; }
 
-  if (k==='ArrowDown'||k==='j'||code===40||code===74){ e.preventDefault(); moveFocus(1); }
-  else if (k==='ArrowUp'||k==='k'||code===38||code===75){ e.preventDefault(); moveFocus(-1); }
+  if (k==='ArrowDown'||k==='j'||code===40||code===74){ e.preventDefault(); stopHold(); moveFocus(1); }
+  else if (k==='ArrowUp'||k==='k'||code===38||code===75){ e.preventDefault(); stopHold(); moveFocus(-1); }
   else if ((k==='ArrowRight'||k==='l'||code===39||code===76) && flat[focus] && flat[focus].type==='cline'){
-    e.preventDefault(); moveCol(1);
+    e.preventDefault(); startHold(1);
   }
   else if ((k==='ArrowLeft'||k==='h'||code===37||code===72) && flat[focus] && flat[focus].type==='cline'){
-    e.preventDefault(); moveCol(-1);
+    e.preventDefault(); startHold(-1);
   }
   else if (k==='Escape'||code===27){
     if (flat[focus] && flat[focus].type==='cline'){ e.preventDefault(); for (var qq=0;qq<flat.length;qq++) if (flat[qq].type==='credits'){ focus=qq; break; } creditsOpen = false; render(); }
@@ -785,6 +825,11 @@ function onKey(e){
 }
 window.addEventListener('keydown', onKey, true);
 document.addEventListener('keydown', onKey, true);
+window.addEventListener('keyup', function(e){
+  var k = e.key || '', c = e.keyCode || 0;
+  if (k==='h'||k==='l'||k==='ArrowLeft'||k==='ArrowRight'||c===37||c===39||c===72||c===76) stopHold();
+}, true);
+window.addEventListener('blur', stopHold);
 
 const appEl = document.querySelector('.app');
 try { appEl.focus({preventScroll:true}); } catch(_) { appEl.focus(); }
