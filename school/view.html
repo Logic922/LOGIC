@@ -29,11 +29,11 @@ html,body{height:100%;overscroll-behavior:none}
 body{
   margin:0;background:var(--bg);color:var(--fg);
   font:13px/1.5 Hack,Menlo,Consolas,monospace;
-  font-variant-ligatures:none;-webkit-font-smoothing:antialiased;
+  font-variant-ligatures:none;-webkit-font-smoothing:antialiased;overflow:hidden;
   touch-action:manipulation;
 }
 .app{
-  max-width:820px;margin:0 auto;min-height:100%;
+  position:fixed;inset:0;max-width:820px;margin:0 auto;overflow:hidden;
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;
 }
 .app:focus{outline:none}
@@ -49,30 +49,30 @@ body{
 #trailcv{position:fixed;inset:0;pointer-events:none;z-index:55}
 
 /* ---------- 主体 ---------- */
-.body{overflow-y:auto;overflow-x:hidden;padding:12px 18px 8px;min-height:0;scrollbar-width:none}
+.body{overflow-y:auto;overflow-x:hidden;padding:0 18px;min-height:0;scrollbar-width:none;touch-action:none;overscroll-behavior:contain}
 .body::-webkit-scrollbar{display:none}
 
 /* 图片区：细线边框，无圆角 */
 .frame{
   border:1px solid var(--line);background:transparent;
-  padding:6px;text-align:center;min-height:96px;
+  padding:6px;text-align:center;height:286px;
   display:flex;align-items:center;justify-content:center;
 }
-.frame img{display:none;max-width:100%;max-height:52vh;object-fit:contain;background:#fff;
+.frame img{display:none;max-width:100%;max-height:100%;object-fit:contain;background:#fff;
   -webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;-webkit-user-drag:auto;}
 .frame img.on{display:block}
-.frame .ph{color:var(--faint);font-size:11.5px;line-height:1.7;padding:22px 6px;white-space:pre-wrap;word-break:break-word}
+.frame .ph{color:var(--faint);font-size:11.5px;line-height:22px;padding:0 6px;white-space:pre-wrap;word-break:break-word}
 
 /* details 键值面板（同主页） */
-.details{padding:10px 0 6px;color:var(--dim);font-size:11.5px;line-height:1.65;min-height:0}
+.details{padding:0;color:var(--dim);font-size:11.5px;line-height:22px;min-height:0}
 .details .k{color:var(--faint);white-space:pre}
 .details .d{color:var(--fg)}
 .details .p{color:var(--c4);word-break:break-all}
 .details .warn{color:var(--c3)}
-.details .hint{color:var(--faint);margin-top:2px}
+.details .hint{color:var(--faint)}
 
 /* 菜单行（同主页 .item） */
-.menu{padding:2px 0 0}
+.menu{padding:0}
 .item{
   display:flex;align-items:baseline;min-width:0;
   height:22px;line-height:22px;white-space:nowrap;
@@ -87,23 +87,60 @@ body{
 .item.focus .meta{color:#2f4c56}
 
 /* ---------- 底栏（同主页） ---------- */
-.statusbar{
-  display:flex;align-items:center;gap:2ch;height:24px;padding:0 18px;
-  background:#141b21;border-top:1px solid var(--line);
-  color:var(--dim);font-size:11px;user-select:none;
+/* 底栏：tmux powerline（与主页一致） */
+.pbar{
+  flex:0 0 22px;display:flex;align-items:stretch;height:22px;
+  background:var(--bg);font-size:11px;line-height:22px;user-select:none;overflow:hidden;
 }
-.statusbar .keys{display:flex;gap:1.4ch;flex:1;min-width:0;overflow:hidden}
-.statusbar kbd{font:inherit;color:var(--fg);background:#202a32;border:1px solid #33404b;
-  border-radius:2px;padding:0 3px}
-.statusbar .keyhint{color:var(--c6);font-size:11px;min-width:0;overflow:hidden}
-.statusbar .pos{color:var(--faint);white-space:nowrap}
+.pseg{
+  position:relative;flex:0 0 auto;display:flex;align-items:center;gap:.6ch;
+  padding:0 12px 0 13px;white-space:nowrap;
+  background:var(--b,#1b2831);color:var(--f,var(--dim));
+}
+.pseg:first-child{padding-left:10px;background:var(--b,#1b2831)}
+.pseg.end{
+  padding-right:16px;--bgc:var(--bg);
+  background:
+    linear-gradient(to bottom left,var(--bg) 50%,transparent 50%) right top/8px 11px no-repeat,
+    linear-gradient(to top left,var(--bg) 50%,transparent 50%) right bottom/8px 11px no-repeat,
+    var(--b);
+}
+.pseg.end::after{display:none}
+.pseg:last-child{background:var(--b,#1b2831)}
+.pseg::after{
+  content:'';position:absolute;right:-7px;top:0;z-index:5;
+  border-top:11px solid transparent;border-bottom:11px solid transparent;
+  border-left:7px solid var(--b,#1b2831);
+}
+.pseg.r{padding:0 14px 0 14px}
+.pseg.r::after{display:none}
+.pseg.r::before{
+  content:'';position:absolute;left:-7px;top:0;z-index:5;
+  border-top:11px solid transparent;border-bottom:11px solid transparent;
+  border-right:7px solid var(--b,#1b2831);
+}
+.pseg.last::before{display:none}
+.pseg b{font-weight:700}
+.pseg kbd{font:inherit;color:inherit;opacity:.75}
+.pfill{flex:1;min-width:0}
+.s-host{--b:var(--c5);--f:#06202a;font-weight:700}
+.s-path{--b:var(--c4);--f:#04141f;font-weight:700}
+.s-key{--b:#243542;--f:var(--c6);min-width:5ch;overflow:hidden;text-overflow:ellipsis}
+.s-hint{--b:#1a252d;--f:var(--dim)}
+.s-act{--b:#22303b;--f:var(--c1)}
+.s-pos{--b:var(--c3);--f:#241f10;font-weight:700}
+@media (max-width:640px){
+  .pbar{font-size:10px}
+  .pseg{padding:0 10px 0 11px}
+  .pseg.r{padding:0 10px 0 12px}
+  .hide-m{display:none}
+  .s-path{display:none}
+}
 
 @media (max-width:640px){
   .head{padding:10px 12px 0}
-  .body{padding:10px 12px 6px}
-  .statusbar{padding:0 12px}
-  .statusbar .hide-m{display:none}
-  .frame img{max-height:46vh}
+  .body{padding:0 12px}
+  .frame{height:220px}
   .item{padding-left:1ch}
 }
 </style>
@@ -135,14 +172,14 @@ body{
     <div class="menu" id="menu"></div>
   </div>
 
-  <div class="statusbar">
-    <span class="keys">
-      <span><kbd>↑</kbd><kbd>↓</kbd> 移动</span>
-      <span class="hide-m"><kbd>↵</kbd> 执行</span>
-      <span><kbd>Esc</kbd> 返回</span>
-    </span>
-    <span class="keyhint" id="keyhint"></span>
-    <span class="pos" id="pos"></span>
+  <div class="pbar">
+    <span class="pseg s-host"><b>logicmokou</b></span>
+    <span class="pseg s-path">~/school/view</span>
+    <span class="pseg s-key end" id="keyhint">ready</span>
+    <span class="pfill"></span>
+    <span class="pseg r s-hint hide-m"><kbd>↑↓</kbd> 移动</span>
+    <span class="pseg r s-act hide-m"><kbd>↵</kbd> 打开</span>
+    <span class="pseg r s-pos" id="pos">1/5</span>
   </div>
 </div>
 
@@ -481,6 +518,20 @@ function reload(){ loadImage(true); }   /* 手动刷新：不管 sha，一律重
 window.__trailPos = null;
 window.__trailJump = true;
 
+/* 滚动时 focus 行在视口里移动：重置轨迹并同步坐标，
+   否则拖尾会留在旧位置、下一帧在新位置“突然出现” */
+(function(){
+  var box = document.querySelector('.body');
+  if (!box) return;
+  box.addEventListener('scroll', function(){
+    window.__trailJump = true;
+    var el = document.querySelector('.item.focus');
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    if (r.width > 0) window.__trailPos = {x:r.left, y:r.top, w:r.width, h:r.height};
+  }, {passive:true});
+})();
+
 function pushRect(el){
   if (!el) return;
   const r = el.getBoundingClientRect();
@@ -554,9 +605,81 @@ function pushRect(el){
   requestAnimationFrame(frame);
 })();
 
+/* ---------------- 滚动：累积位移 → 整行硬跳（与主页一致） ---------------- */
+const ROWH = 22;
+const bodyEl = document.querySelector('.body');
+function maxTop(){ return Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight); }
+function snapTop(v){ return Math.max(0, Math.min(maxTop(), Math.round(v / ROWH) * ROWH)); }
+function scrollRows(n){
+  if (!n) return;
+  bodyEl.scrollTop = snapTop(bodyEl.scrollTop + n * ROWH);
+}
+let wAcc = 0, wIdle = 0, dragY = null;
+function wheelStep(e){
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? bodyEl.clientHeight : 1);
+  wAcc += (e.deltaY || 0) * unit;
+  const rows = Math.trunc(wAcc / ROWH);
+  if (rows){ wAcc -= rows * ROWH; scrollRows(rows); }
+  clearTimeout(wIdle);
+  wIdle = setTimeout(function(){ wAcc = 0; }, 150);
+}
+bodyEl.addEventListener('wheel', wheelStep, {passive:false});
+const appEl = document.querySelector('.app');
+if (appEl) appEl.addEventListener('wheel', function(e){
+  if (bodyEl.contains(e.target)) return;
+  wheelStep(e);
+}, {passive:false});
+
+/* 触摸：只滚内容，按整行硬跳 */
+document.addEventListener('touchstart', function(e){
+  if (!bodyEl.contains(e.target) && e.target !== bodyEl) return;
+  var t = e.touches[0];
+  dragY = { y: t.clientY, scroll: bodyEl.scrollTop, rows: 0 };
+}, {passive:true});
+document.addEventListener('touchmove', function(e){
+  if (!dragY) return;
+  var dy = dragY.y - e.touches[0].clientY;
+  var rows = Math.trunc(dy / ROWH);
+  if (rows !== dragY.rows){
+    dragY.rows = rows;
+    bodyEl.scrollTop = snapTop(dragY.scroll + rows * ROWH);
+  }
+}, {passive:true});
+document.addEventListener('touchend', function(){ dragY = null; }, {passive:true});
+document.addEventListener('touchcancel', function(){ dragY = null; }, {passive:true});
+
+
+/* 让 .body 可视高度正好是 22px 的整数倍，整行跳动才严丝合缝 */
+function layoutRows(){
+  var head = document.querySelector('.head');
+  var bar = document.querySelector('.pbar');
+  if (!head || !bodyEl) return;
+  head.style.paddingBottom = '0px';
+  var avail = window.innerHeight - head.getBoundingClientRect().height - (bar ? bar.offsetHeight : 0);
+  if (avail <= 0) return;
+  var rows = Math.max(4, Math.floor(avail / ROWH));
+  head.style.paddingBottom = (avail - rows * ROWH) + 'px';
+  /* 末尾补一块，让内容总高也是 22 的整数倍 */
+  var sp = document.getElementById('bodypad');
+  if (!sp){ sp = document.createElement('div'); sp.id = 'bodypad'; bodyEl.appendChild(sp); }
+  sp.style.height = '0px';
+  for (var k = 0; k < 4; k++){
+    var mx = bodyEl.scrollHeight - bodyEl.clientHeight;
+    var need = (ROWH - (mx % ROWH)) % ROWH;
+    if (!need) break;
+    sp.style.height = (parseFloat(sp.style.height || '0') + need) + 'px';
+  }
+  bodyEl.scrollTop = snapTop(bodyEl.scrollTop);
+}
+window.addEventListener('resize', layoutRows);
+window.addEventListener('orientationchange', function(){ setTimeout(layoutRows, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutRows);
+
 /* 初始化 */
 render();
 loadImage();
+layoutRows();
 const app = document.querySelector('.app');
 try { app.focus({preventScroll:true}); } catch(_) {}
 </script>

@@ -73,6 +73,7 @@ body{
   .logo-sm{display:none}
 }
 .sub{margin-top:8px;color:var(--c6);font-weight:700;font-size:12px}
+.sub .tag{color:var(--faint);font-weight:400;margin-left:1.2ch;letter-spacing:.02em}
 .mode{margin-top:1px;color:var(--faint);font-size:11px}
 
 /* 菜单区 */
@@ -173,13 +174,39 @@ body{
   .s-path{display:none}
 }
 
-/* 列表末尾的致谢（可展开、可键盘聚焦） */
-.item.credits{color:var(--dim)}
-.item.credits .nm{letter-spacing:.08em}
-.item.credits.focus .nm{color:var(--selfg);font-weight:700}
-.credits-body{padding:2px 2ch 14px 4ch;color:var(--faint);font-size:10px;line-height:1.7;user-select:none}
-.credits-body p{margin:6px 0 0}
-@media (max-width:640px){ .credits-body{font-size:9.5px;line-height:1.65;padding:2px 2ch 12px 2ch} }
+/* 列表末尾的致谢：条目蓝色，展开为 vim buffer 风格，正文白色、正常字号 */
+.item.credits{color:var(--c5)}
+.item.credits .nm{letter-spacing:.08em;color:var(--c5)}
+.item.credits .ar{color:var(--c6)}
+.item.credits .cnt{color:var(--c6)}
+.item.credits.focus{background:var(--c5)}
+.item.credits.focus .mk,.item.credits.focus .ar,
+.item.credits.focus .nm,.item.credits.focus .cnt{color:var(--selfg);font-weight:700}
+
+/* vim buffer 行：与列表同一 22px 行网格，折行时为 22 的整数倍 */
+.cline{
+  display:flex;align-items:flex-start;
+  min-height:22px;line-height:22px;padding-left:2ch;
+  font-size:13px;color:var(--fg);white-space:normal;user-select:none;
+}
+.cline .ln{flex:0 0 3ch;text-align:right;padding-right:1ch;color:var(--faint);font-size:11px}
+.cline .q{flex:0 0 1ch;color:var(--c5);padding-right:.6ch}
+.cline .k{flex:0 0 auto;color:var(--c6);padding-right:1.5ch;white-space:pre}
+.cline .tx{position:relative;flex:1;min-width:0;color:var(--fg)}
+/* boot 那种闪烁光标块：不占位，叠在正文当前字符上，difference 反色 */
+.cline .blk{
+  position:absolute;left:0;top:0;width:1ch;height:1.1em;
+  background:#e0e2e8;mix-blend-mode:difference;
+  visibility:hidden;pointer-events:none;
+  animation:blink 1.05s steps(1) infinite;
+}
+.cline.focus .blk{visibility:visible}
+.cline.blank .ln,.cline.blank .q{color:var(--faint)}
+@media (max-width:640px){
+  .cline{padding-left:1ch}
+  .cline .k{padding-right:1ch}
+  .cline .ln{flex-basis:2.6ch}
+}
 
 /* 底栏许可行 */
 .legal{
@@ -223,7 +250,7 @@ body{
 ██║     ██║   ██║██║   ██║██║██║          ██║╚██╔╝██║██║   ██║██╔═██╗ ██║   ██║██║   ██║
 ███████╗╚██████╔╝╚██████╔╝██║╚██████╗     ██║ ╚═╝ ██║╚██████╔╝██║  ██╗╚██████╔╝╚██████╔╝
 ╚══════╝ ╚═════╝  ╚═════╝ ╚═╝ ╚═════╝     ╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝  ╚═════╝ </pre>
-    <div class="sub">澄海の小站</div>
+    <div class="sub">澄海の小站<span class="tag">絶望と仲良く</span></div>
     <div class="mode">Mode: static (github.io/Logic922)</div>
   </div>
 
@@ -289,11 +316,19 @@ const DB = [
   ]}
 ];
 
+/* 致谢：vim 注释行，只保留正文，不带键名 */
+const CRED = [
+  { k:'', t:'光标拖尾：受 kitty 终端（GPL-3.0）的 cursor trail 启发，本实现为独立编写的 Canvas 版本，未使用其源码' },
+  { k:'', t:'界面布局与交互：灵感来自 NyxNiri 项目（现名 Nyxuri）' },
+  { k:'', t:'配色：取自 shorin 的 Arch / Niri 配置里的 kitty 主题，matugen 生成' }
+];
+
 /* ---------------- 状态 ---------------- */
 let openSet = { 0: true, 1: true, 2: true };   // 允许多个展开：大型项目 + 学校相关 + 学习资源
 let openSub = { '2:0': true };       // 学习资源默认展开物理，键为 group:sub
 let focus = 0;               // 扁平列表中的焦点
 let creditsOpen = false;     // 列表末尾致谢的展开状态
+let cursorCol = 0;           // vim 光标在致谢行内的列（字符索引）
 let flat = [];        // [{type:'app',g}|{type:'sub',g,s}|{type:'item',g,s,r}]
 
 const menuEl = document.getElementById('menu');
@@ -330,6 +365,7 @@ function buildFlat(){
     });
   });
   flat.push({type:'credits'});
+  if (creditsOpen) CRED.forEach(function(_, ri){ flat.push({type:'cline', r:ri}); });
   if (focus >= flat.length) focus = flat.length - 1;
   if (focus < 0) focus = 0;
 }
@@ -361,6 +397,13 @@ function render(){
               '<span class="mk">'+(i===focus?'❯':'')+'</span>' +
               '<span class="ar">'+(creditsOpen?'▾':'▸')+'</span>' +
               '<span class="nm">致谢</span></div>';
+    } else if (it.type === 'cline'){
+      var c = CRED[it.r];
+      html += '<div class="cline'+(i===focus?' focus':'')+'" data-i="'+i+'">' +
+              '<span class="ln">'+(it.r+1)+'</span>' +
+              '<span class="q">"</span>' +
+              (c.k ? '<span class="k">'+esc(c.k)+'</span>' : '') +
+              '<span class="tx"><span class="blk"></span>'+esc(c.t)+'</span></div>';
     } else {
       var x = itemsOf(it.g, it.s)[it.r];
       html += '<div class="item leaf'+(it.s!==null?' under':'')+f+'" data-i="'+i+'">' +
@@ -372,17 +415,16 @@ function render(){
     }
   }
   if (creditsOpen){
-    html += '<div class="credits-body">' +
-      '<p>光标拖尾：交互效果受 kitty 终端（GPL-3.0）的 cursor trail 启发，本实现为独立编写的 Canvas 版本，未使用其源码。</p>' +
-      '<p>界面布局与交互：灵感来自 NyxNiri 项目（现名 Nyxuri）。</p>' +
-      '<p>配色：取自 shorin 的 Arch / Niri 配置里的 kitty 主题，色板由 matugen 生成。</p>' +
-    '</div>';
+    html += '<div class="cline blank"><span class="ln">&nbsp;</span>' +
+            '<span class="q">~</span><span class="k"></span><span class="tx"></span></div>' +
+            '<div class="cline blank"><span class="ln">&nbsp;</span>' +
+            '<span class="q">~</span><span class="k"></span><span class="tx"></span></div>';
   }
   menuEl.innerHTML = html;
   renderDetails();
   var total = DB.reduce(function(a,g){ return a + g.items.length; }, 0);
   posEl.textContent = (focus+1) + '/' + flat.length;
-  var el = menuEl.querySelector('.item.focus');
+  var el = menuEl.querySelector('.item.focus,.cline.focus');
   if (el){
     var box = menuEl.getBoundingClientRect();
     var r = el.getBoundingClientRect();
@@ -391,7 +433,8 @@ function render(){
     else if (r.bottom > box.bottom + 0.5)
       menuEl.scrollTop = snapTop(top - menuEl.clientHeight + ROWH);
   }
-  pushRect(el);
+  placeCursor();
+  pushRect(trailTarget());
 }
 
 function curItem(){
@@ -420,6 +463,11 @@ function renderDetails(){
     detEl.innerHTML =
       '<div><span class="k">section </span><span class="d">致谢</span></div>' +
       '<div class="hint">↵ 展开 / 收起</div>';
+  } else if (it.type === 'cline'){
+    detEl.innerHTML =
+      '<div><span class="k">buffer </span><span class="d">credits</span>' +
+      '<span class="k">  line </span><span class="d">'+(it.r+1)+'/'+CRED.length+'</span></div>' +
+      '<div class="hint">h/l 移动列　j/k 切换行　Esc / ↵ 收起</div>';
   } else {
     var x = itemsOf(it.g, it.s)[it.r];
     if (x.t === 'doc'){
@@ -441,6 +489,12 @@ function openItem(){
   var it = curItem();
   if (!it) return;
   if (it.type === 'credits'){ creditsOpen = !creditsOpen; render(); return; }
+  if (it.type === 'cline'){
+    for (var ci=0; ci<flat.length; ci++) if (flat[ci].type==='credits'){ focus = ci; break; }
+    creditsOpen = false;
+    render();
+    return;
+  }
   if (it.type === 'app'){
     openSet[it.g] = !openSet[it.g];
     buildFlat();
@@ -462,8 +516,59 @@ function openItem(){
   window.open(x.u, '_blank', 'noopener');
 }
 
+function txTextNode(tx){
+  for (var n = tx.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) return n;
+  return null;
+}
+
+/* vim 光标：块叠在正文当前字符上，位置用 Range 实测（等宽网格里中英混排也准） */
+function placeCursor(){
+  var row = menuEl.querySelector('.cline.focus');
+  if (!row) return null;
+  var blk = row.querySelector('.blk');
+  var tx = row.querySelector('.tx');
+  if (!blk || !tx) return null;
+  var node = txTextNode(tx);
+  var n = node ? node.data.length : 0;
+  if (!n){ blk.style.left = '0px'; blk.style.width = '1ch'; return blk; }
+  var col = Math.max(0, Math.min(cursorCol, n - 1));   /* 期望列只用于本行，不写回 */
+  var rg = document.createRange();
+  rg.setStart(node, col);
+  rg.setEnd(node, col + 1);
+  var r = rg.getBoundingClientRect();
+  var t = tx.getBoundingClientRect();
+  blk.style.left = (r.left - t.left) + 'px';
+  blk.style.top = (r.top - t.top) + 'px';
+  blk.style.width = r.width + 'px';
+  blk.style.height = r.height + 'px';
+  return blk;
+}
+
+/* 拖尾跟着光标块走；普通列表项仍跟整行 */
+function trailTarget(){
+  var row = menuEl.querySelector('.cline.focus');
+  if (row){
+    var b = row.querySelector('.blk');
+    if (b) return b;
+  }
+  return menuEl.querySelector('.item.focus');
+}
+
+function moveCol(d){
+  var it = flat[focus];
+  if (!it || it.type !== 'cline') return;
+  cursorCol += d;
+  var row = menuEl.querySelector('.cline.focus');
+  var tx = row && row.querySelector('.tx');
+  var node = tx && txTextNode(tx);
+  var n = node ? node.data.length : 0;
+  cursorCol = Math.max(0, Math.min(cursorCol, Math.max(0, n - 1)));
+  placeCursor();
+  pushRect(trailTarget());
+}
+
 function scrollToFocus(){
-  var el = menuEl.querySelector('.item.focus');
+  var el = menuEl.querySelector('.item.focus,.cline.focus');
   if (el){
     var box = menuEl.getBoundingClientRect();
     var r = el.getBoundingClientRect();
@@ -475,9 +580,10 @@ function scrollToFocus(){
   pushRect(el);
 }
 function paintSel(){
-  var items = menuEl.querySelectorAll('.item');
+  var items = menuEl.querySelectorAll('.item,.cline');
   for (var i=0;i<items.length;i++){
-    var on = (i === focus);
+    var di = items[i].dataset.i;
+    var on = (di !== undefined && +di === focus);
     items[i].classList.toggle('focus', on);
     var mk = items[i].querySelector('.mk');
     if (mk) mk.textContent = on ? '❯' : '';
@@ -485,10 +591,14 @@ function paintSel(){
   posEl.textContent = (focus+1) + '/' + flat.length;
   renderDetails();
   scrollToFocus();
-  pushRect(menuEl.querySelector('.item.focus'));
+  placeCursor();
+  pushRect(trailTarget());
 }
 function moveFocus(d){
+  var prev = flat[focus];
   focus = (focus + d + flat.length) % flat.length;
+  var next = flat[focus];
+  if (next && next.type === 'cline' && (!prev || prev.type !== 'cline')) cursorCol = 0;
   paintSel();
 }
 function jumpCat(n){
@@ -521,16 +631,31 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(function()
 /* ---------------- 交互 ---------------- */
 menuEl.addEventListener('click', function(e){
   if (!bootDone){ markBootDone(); if (typeof skipBoot === 'function') skipBoot(); return; }
-  var el = e.target.closest('.item');
-  if (!el) return;
+  var el = e.target.closest('.item,.cline');
+  if (!el || el.dataset.i === undefined) return;
   focus = +el.dataset.i;
   paintSel();              // 先把高亮移过去，轨迹才会有
+  var cur = flat[focus];
+  if (cur && cur.type === 'cline'){
+    /* 点哪列光标落到哪列，和 vim 里点 buffer 一致 */
+    var tx = el.querySelector('.tx');
+    if (tx && document.caretRangeFromPoint){
+      var rg = document.caretRangeFromPoint(e.clientX, e.clientY);
+      var nd = txTextNode(tx);
+      if (rg && nd && rg.startContainer === nd){
+        cursorCol = rg.startOffset;
+        placeCursor();
+        pushRect(trailTarget());
+      }
+    }
+    return;
+  }
   setTimeout(openItem, 90);
 });
 menuEl.addEventListener('mousemove', function(e){
   if (!bootDone) return;
-  var el = e.target.closest('.item');
-  if (!el) return;
+  var el = e.target.closest('.item,.cline');
+  if (!el || el.dataset.i === undefined) return;
   var i = +el.dataset.i;
   if (i === focus) return;
   focus = i;
@@ -555,6 +680,16 @@ function wheelStep(e){
   wIdle = setTimeout(function(){ wAcc = 0; }, 150);
 }
 menuEl.addEventListener('wheel', wheelStep, {passive:false});
+
+/* 滚动时 focus 行在视口里移动：每帧重置轨迹并同步坐标，
+   否则拖尾会留在旧位置、下一帧在新位置“突然出现” */
+menuEl.addEventListener('scroll', function(){
+  window.__trailJump = true;
+  var el = trailTarget();
+  if (!el) return;
+  var r = el.getBoundingClientRect();
+  if (r.width > 0) window.__trailPos = {x:r.left, y:r.top, w:r.width, h:r.height};
+}, {passive:true});
 const appRoot = document.querySelector('.app');
 if (appRoot) appRoot.addEventListener('wheel', function(e){
   if (menuEl.contains(e.target)) return;
@@ -585,9 +720,11 @@ document.addEventListener('touchcancel', function(){ drag = null; }, {passive:tr
 let bootDone = false;
 function markBootDone(){
   bootDone = true;
+  try { sessionStorage.setItem('logicmokou.booted', '1'); } catch(_){}
   var b = document.getElementById('boot');
   if (b) b.remove();
-  pushRect(menuEl.querySelector('.item.focus'));
+  placeCursor();
+  pushRect(trailTarget());
   window.__trailJump = true;
 }
 
@@ -607,6 +744,15 @@ function onKey(e){
 
   if (k==='ArrowDown'||k==='j'||code===40||code===74){ e.preventDefault(); moveFocus(1); }
   else if (k==='ArrowUp'||k==='k'||code===38||code===75){ e.preventDefault(); moveFocus(-1); }
+  else if ((k==='ArrowRight'||k==='l'||code===39||code===76) && flat[focus] && flat[focus].type==='cline'){
+    e.preventDefault(); moveCol(1);
+  }
+  else if ((k==='ArrowLeft'||k==='h'||code===37||code===72) && flat[focus] && flat[focus].type==='cline'){
+    e.preventDefault(); moveCol(-1);
+  }
+  else if (k==='Escape'||code===27){
+    if (flat[focus] && flat[focus].type==='cline'){ e.preventDefault(); for (var qq=0;qq<flat.length;qq++) if (flat[qq].type==='credits'){ focus=qq; break; } creditsOpen = false; render(); }
+  }
   else if (k==='ArrowRight'||k==='l'||code===39||code===76){
     e.preventDefault();
     var ci = flat[focus];
@@ -626,6 +772,9 @@ function onKey(e){
     } else if (cj && cj.type==='sub'){
       for (var q3=0;q3<flat.length;q3++) if (flat[q3].type==='app' && flat[q3].g===cj.g){ focus=q3; break; }
       render();
+    } else if (cj && cj.type==='cline'){
+      for (var q4=0;q4<flat.length;q4++) if (flat[q4].type==='credits'){ focus=q4; break; }
+      creditsOpen = false; render();
     } else if (cj && cj.type==='credits'){
       if (creditsOpen){ creditsOpen = false; render(); }
       else moveFocus(-1);
@@ -648,7 +797,11 @@ let skipBoot = null;
 (function(){
   const boot = document.getElementById('boot');
   if (!boot) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches){ boot.remove(); bootDone = true; return; }
+  var seen = false;
+  try { seen = sessionStorage.getItem('logicmokou.booted') === '1'; } catch(_){}
+  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches){
+    boot.remove(); bootDone = true; return;
+  }
 
   const timers = [];
   let stopped = false;
