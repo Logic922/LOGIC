@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双曲线 · k_MN 定值求离心率范围</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#eef1f6;color:#1b2536;
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:1020px;margin:0 auto;padding:10px}
+.card{background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(20,40,80,.09);overflow:hidden}
+canvas{display:block;width:100%;height:auto}
+.ctrl{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:12px 14px;margin-top:10px;
+  background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(20,40,80,.09)}
+button{height:44px;min-width:60px;padding:0 14px;border-radius:10px;border:1px solid #cfd8e6;
+  background:#fff;font-size:15px;font-family:inherit;color:#1b2536;touch-action:manipulation}
+button:active{transform:translateY(1px)}
+button.on{background:#2f6bff;color:#fff;border-color:#2f6bff}
+.lb{font-size:14px;color:#5a6b85}
+#ks{flex:1;min-width:150px;height:44px;accent-color:#2f6bff}
+#kv{font-size:15px;font-variant-numeric:tabular-nums;min-width:46px;color:#2f6bff;font-weight:600}
+.tip{padding:12px 16px;margin-top:10px;background:#fff;border-radius:14px;
+  box-shadow:0 2px 12px rgba(20,40,80,.09);font-size:14px;line-height:1.75;color:#33415c}
+.tip b{color:#1b2536}
+.tip .m{color:#c0392b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card"><canvas id="cv"></canvas></div>
+  <div class="ctrl">
+    <button id="play">暂停</button>
+    <button id="reset">重播</button>
+    <button id="lock">锁定 k<sub>MN</sub>=3</button>
+    <span class="lb">速度</span>
+    <button class="spd" data-s="0.25">0.25×</button>
+    <button class="spd on" data-s="0.5">0.5×</button>
+    <button class="spd" data-s="1">1×</button>
+    <span class="lb">k = b/a</span>
+    <input type="range" id="ks" min="0.2" max="3.6" step="0.02" value="1">
+    <span id="kv">1.00</span>
+  </div>
+  <div class="tip">
+    <b>为什么是开区间？</b>k<sub>MN</sub> = k²/λ，其中 λ = y₀/x₀ 是 OP 的斜率，由双曲线方程得 λ &lt; k（P 在渐近线下方），且 λ 能取遍 (0, k)。
+    所以 k<sub>MN</sub> 能取遍 (k, +∞)，<i>取不到 k</i>。于是 k<sub>MN</sub> = 3 有解 ⟺ k &lt; 3 ⟺ e = √(1+k²) &lt; √10，两端都取不到，答案 (1, √10)。
+  </div>
+</div>
+<script>
+"use strict";
+const W = 960, H = 540;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+cv.width = W * DPR; cv.height = H * DPR;
+const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+
+/* ============ 状态 ============ */
+const T_MIN = 0.03, T_MAX = 2.20;
+let k = 1.0;
+let t = T_MIN;
+let playing = true;
+let speed = 0.5;
+let locked = false;
+let flash = 0;          // 穿过 3 的高亮
+let R = 2.8;            // 视野半宽（平滑）
+let camX = 0, camY = 0; // 视野中心（跟拍）
+let prevK = null;
+
+/* ============ 数学 ============ */
+function geo(tt, kk) {
+  const x0 = Math.cosh(tt), y0 = kk * Math.sinh(tt);
+  const xM = (kk * x0 - y0) / (2 * kk), yM = -kk * xM;
+  const xN = (kk * x0 + y0) / (2 * kk), yN = kk * xN;
+  return { x0, y0, xM, yM, xN, yN };
+}
+function kMN(tt, kk) { return kk / Math.tanh(tt); }
+function eOf(kk) { return Math.sqrt(1 + kk * kk); }
+function tStar(kk) { return 0.5 * Math.log((3 + kk) / (3 - kk)); }  // k<3
+
+/* ============ 颜色 ============ */
+const C = {
+  bg: '#ffffff',
+  grid: '#eef2f8',
+  grid2: '#e2e9f4',
+  axis: '#9aa8bf',
+  curve: '#2f4f7f',
+  l1: '#e8a33d',
+  l2: '#3f9ad6',
+  para: 'rgba(240,180,60,.13)',
+  mn: '#d1483f',
+  P: '#d1483f',
+  M: '#2f6bff',
+  N: '#1f9d63',
+  text: '#1b2536',
+  sub: '#64748b'
+};
+/* ============ 布局 ============ */
+const ST = { x: 20, y: 52, w: 590, h: 448 };
+const GR = { x: 626, y: 52, w: 314, h: 238 };
+const PN = { x: 626, y: 302, w: 314, h: 198 };
+
+/* ============ 通用 ============ */
+function rr(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function txt(c, s, x, y, size, color, align, weight) {
+  c.font = (weight || '400') + ' ' + size + 'px ' + FONT;
+  c.fillStyle = color;
+  c.textAlign = align || 'left';
+  c.textBaseline = 'middle';
+  c.fillText(s, x, y);
+}
+function dot(c, x, y, r, color) {
+  c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fillStyle = '#fff'; c.fill();
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = color; c.fill();
+}
+/* 带下标的文字，返回总宽度 */
+function subText(c, main, sub, x, y, size, color, weight) {
+  const w1 = weight || '700';
+  c.font = w1 + ' ' + size + 'px ' + FONT;
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.fillStyle = color; c.fillText(main, x, y);
+  const wm = c.measureText(main).width;
+  c.font = w1 + ' ' + (size * 0.66).toFixed(1) + 'px ' + FONT;
+  c.fillText(sub, x + wm + 1, y + size * 0.25);
+  return wm + 1 + c.measureText(sub).width;
+}
+
+/* ============ 视图自适应（跟拍 + 包围盒缩放） ============ */
+function updateView(g) {
+  const pts = [[g.x0, g.y0], [g.xM, g.yM], [g.xN, g.yN], [0, 0]];
+  let minx = 0, maxx = 1, miny = 0, maxy = 0;
+  for (let i = 0; i < pts.length; i++) {
+    minx = Math.min(minx, pts[i][0]); maxx = Math.max(maxx, pts[i][0]);
+    miny = Math.min(miny, pts[i][1]); maxy = Math.max(maxy, pts[i][1]);
+  }
+  const cxw = (minx + maxx) / 2, cyw = (miny + maxy) / 2;
+  const half = Math.max((maxx - minx) / 2, (maxy - miny) / 2, 1.5) * 1.72;
+  camX += (cxw - camX) * 0.10;
+  camY += (cyw - camY) * 0.10;
+  R += (Math.min(half, 42) - R) * 0.10;
+}
+
+/* ============ 舞台 ============ */
+function drawStage(g) {
+  const cx = ST.x + ST.w / 2, cy = ST.y + ST.h / 2;
+  const sc = Math.min(ST.w, ST.h) / (2 * R);
+  const X = wx => cx + (wx - camX) * sc;
+  const Y = wy => cy - (wy - camY) * sc;
+  const K = k;
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(ST.x, ST.y, ST.w, ST.h); ctx.clip();
+
+  /* 网格 */
+  const step = R > 14 ? 5 : (R > 6 ? 2 : 1);
+  const gx0 = Math.floor((camX - R * 1.5) / step) * step;
+  const gx1 = camX + R * 1.5;
+  const gy0 = Math.floor((camY - R * 1.5) / step) * step;
+  const gy1 = camY + R * 1.5;
+  ctx.lineWidth = 1;
+  for (let i = gx0; i <= gx1; i += step) {
+    const near0 = Math.abs(i) < step * 0.01;
+    ctx.strokeStyle = near0 ? C.axis : (Math.abs(i) % (step * 5) < 1e-6 ? C.grid2 : C.grid);
+    ctx.beginPath(); ctx.moveTo(X(i), ST.y); ctx.lineTo(X(i), ST.y + ST.h); ctx.stroke();
+  }
+  for (let i = gy0; i <= gy1; i += step) {
+    const near0 = Math.abs(i) < step * 0.01;
+    ctx.strokeStyle = near0 ? C.axis : (Math.abs(i) % (step * 5) < 1e-6 ? C.grid2 : C.grid);
+    ctx.beginPath(); ctx.moveTo(ST.x, Y(i)); ctx.lineTo(ST.x + ST.w, Y(i)); ctx.stroke();
+  }
+  /* 坐标轴 */
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(ST.x, Y(0)); ctx.lineTo(ST.x + ST.w, Y(0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X(0), ST.y); ctx.lineTo(X(0), ST.y + ST.h); ctx.stroke();
+
+  /* 平行四边形 O-M-P-N */
+  ctx.beginPath();
+  ctx.moveTo(X(0), Y(0));
+  ctx.lineTo(X(g.xM), Y(g.yM));
+  ctx.lineTo(X(g.x0), Y(g.y0));
+  ctx.lineTo(X(g.xN), Y(g.yN));
+  ctx.closePath();
+  ctx.fillStyle = C.para; ctx.fill();
+  ctx.strokeStyle = 'rgba(232,163,61,.55)'; ctx.lineWidth = 1.2;
+  ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+  /* 渐近线 l1 / l2 */
+  const big = R * 2.6;
+  ctx.lineWidth = 1.6; ctx.setLineDash([8, 5]);
+  ctx.strokeStyle = C.l1;
+  ctx.beginPath(); ctx.moveTo(X(camX - big), Y(-K * (camX - big))); ctx.lineTo(X(camX + big), Y(K * (camX + big))); ctx.stroke();
+  ctx.strokeStyle = C.l2;
+  ctx.beginPath(); ctx.moveTo(X(camX - big), Y(K * (camX - big))); ctx.lineTo(X(camX + big), Y(-K * (camX + big))); ctx.stroke();
+  ctx.setLineDash([]);
+  /* 渐近线标注（clamp 到舞台内，避开左上读数卡） */
+  const l1x = camX + R * 0.80;
+  const ly1 = Math.max(ST.y + 24, Math.min(ST.y + ST.h - 18, Y(K * l1x) - 12));
+  txt(ctx, 'l₁: y = (b/a)x', Math.max(ST.x + 294, Math.min(ST.x + ST.w - 96, X(l1x) - 96)), ly1, 12, C.l1, 'left', '600');
+
+  const l2x = camX + R * 0.58;
+  const ly2 = Math.max(ST.y + 24, Math.min(ST.y + ST.h - 18, Y(-K * l2x) + 14));
+  txt(ctx, 'l₂: y = −(b/a)x', Math.max(ST.x + 12, Math.min(ST.x + ST.w - 104, X(l2x) - 104)), ly2, 12, C.l2, 'left', '600');
+
+  /* 双曲线两支 */
+  ctx.strokeStyle = C.curve; ctx.lineWidth = 2.4;
+  for (let s = 1; s >= -1; s -= 2) {
+    ctx.beginPath();
+    let first = true;
+    for (let u = -3.1; u <= 3.1001; u += 0.03) {
+      const px = X(s * Math.cosh(u)), py = Y(K * Math.sinh(u));
+      if (first) { ctx.moveTo(px, py); first = false; } else { ctx.lineTo(px, py); }
+    }
+    ctx.stroke();
+  }
+
+  /* OP 虚线（说明 MN 过 OP 中点） */
+  ctx.strokeStyle = 'rgba(100,116,139,.65)'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 5]);
+  ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(g.x0), Y(g.y0)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  /* MN 线段 */
+  ctx.lineCap = 'round';
+  if (flash > 0.02) {
+    ctx.strokeStyle = 'rgba(209,72,63,' + (0.35 * flash).toFixed(3) + ')';
+    ctx.lineWidth = 12 * flash + 3;
+    ctx.beginPath(); ctx.moveTo(X(g.xM), Y(g.yM)); ctx.lineTo(X(g.xN), Y(g.yN)); ctx.stroke();
+  }
+  ctx.strokeStyle = C.mn; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(X(g.xM), Y(g.yM)); ctx.lineTo(X(g.xN), Y(g.yN)); ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  /* 点 */
+  dot(ctx, X(g.xM), Y(g.yM), 5, C.M);
+  dot(ctx, X(g.xN), Y(g.yN), 5, C.N);
+  dot(ctx, X(g.x0), Y(g.y0), 6.5, C.P);
+
+  /* 标签（贴边时收进画布） */
+  function lab(s, px, py, color, dx, dy) {
+    let tx = px + dx, ty = py + dy;
+    tx = Math.max(ST.x + 14, Math.min(ST.x + ST.w - 14, tx));
+    ty = Math.max(ST.y + 12, Math.min(ST.y + ST.h - 12, ty));
+    txt(ctx, s, tx, ty, 15, color, 'center', '700');
+  }
+  lab('P', X(g.x0), Y(g.y0), C.P, 16, -16);
+  lab('M', X(g.xM), Y(g.yM), C.M, -15, 18);
+  lab('N', X(g.xN), Y(g.yN), C.N, 16, -16);
+
+  ctx.restore();
+
+  /* 舞台边框 */
+  ctx.strokeStyle = '#dfe6f0'; ctx.lineWidth = 1.5;
+  rr(ctx, ST.x, ST.y, ST.w, ST.h, 12); ctx.stroke();
+
+  /* 左上角实时读数 */
+  const kk = kMN(t, k);
+  const kkStr = kk > 60 ? '> 60' : kk.toFixed(2);
+  const cardX = ST.x + 12, cardY = ST.y + 12, cardW = 258, cardH = 72;
+  ctx.fillStyle = 'rgba(249,251,254,.96)';
+  rr(ctx, cardX, cardY, cardW, cardH, 10); ctx.fill();
+  ctx.strokeStyle = '#e3e9f2'; ctx.lineWidth = 1; ctx.stroke();
+  const lamC = g.y0 / g.x0;
+  txt(ctx, 'λ = y₀/x₀ = ' + lamC.toFixed(3), cardX + 14, cardY + 21, 13, C.sub, 'left');
+  const wEnd = subText(ctx, 'k', 'MN', cardX + 14, cardY + 48, 17, C.sub, '700');
+  txt(ctx, '= ' + kkStr, cardX + 14 + wEnd + 7, cardY + 48, 17,
+      flash > 0.3 ? C.mn : '#1b2536', 'left', '700');
+  txt(ctx, '= k²/λ', cardX + 130, cardY + 48, 13, C.sub, 'left');
+}
+
+/* ============ k_MN – λ 曲线图（λ = y0/x0，OP 的斜率） ============ */
+function drawGraph() {
+  ctx.fillStyle = '#fbfcfe';
+  rr(ctx, GR.x, GR.y, GR.w, GR.h, 12); ctx.fill();
+  ctx.strokeStyle = '#dfe6f0'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  txt(ctx, 'k', GR.x + 16, GR.y + 22, 13, C.mn, 'left', '700');
+  txt(ctx, 'MN', GR.x + 26, GR.y + 25, 9, C.mn, 'left', '700');
+  txt(ctx, '随 λ = y₀/x₀（OP 斜率）变化', GR.x + 42, GR.y + 22, 12, C.sub, 'left');
+
+  const px = GR.x + 42, py = GR.y + 42;
+  const pw = GR.w - 58, ph = GR.h - 72;
+  const YMX = Math.min(12, Math.max(6, k * 1.9));
+  const lamMax = Math.max(1.2, k) * 1.12;
+  const TX = l => px + pw * (l / lamMax);
+  const TY = v => py + ph * (1 - v / YMX);
+
+  ctx.strokeStyle = '#eef2f8'; ctx.lineWidth = 1;
+  for (let v = 3; v <= 9; v += 3) {
+    ctx.beginPath(); ctx.moveTo(px, TY(v)); ctx.lineTo(px + pw, TY(v)); ctx.stroke();
+  }
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(px, py + ph); ctx.lineTo(px + pw, py + ph); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + ph); ctx.stroke();
+
+  /* λ = k 是渐近线斜率，取不到 */
+  ctx.strokeStyle = C.l1; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(TX(k), py); ctx.lineTo(TX(k), py + ph); ctx.stroke();
+  ctx.setLineDash([]);
+  txt(ctx, 'λ = k', TX(k) - 6, py + 12, 11, C.l1, 'right', '600');
+
+  ctx.strokeStyle = C.mn; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(px, TY(3)); ctx.lineTo(px + pw, TY(3)); ctx.stroke();
+  ctx.setLineDash([]);
+  txt(ctx, '3', px - 8, TY(3), 12, C.mn, 'right', '700');
+
+  /* 曲线 y = k²/λ */
+  ctx.save();
+  ctx.beginPath(); ctx.rect(px - 2, py - 8, pw + 4, ph + 10); ctx.clip();
+  ctx.strokeStyle = '#2f4f7f'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let started = false;
+  for (let l = lamMax; l >= 0.05; l -= lamMax / 500) {
+    const v = k * k / l;
+    const yy = TY(Math.min(v, YMX + 2));
+    if (!started) { ctx.moveTo(TX(l), yy); started = true; } else { ctx.lineTo(TX(l), yy); }
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  /* 交点 λ* = k²/3 */
+  if (k < 3) {
+    const ls = k * k / 3;
+    if (ls <= lamMax) {
+      ctx.strokeStyle = 'rgba(209,72,63,.45)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(TX(ls), TY(3)); ctx.lineTo(TX(ls), py + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      dot(ctx, TX(ls), TY(3), 4.5, C.mn);
+      txt(ctx, 'λ* = k²/3 = ' + ls.toFixed(2), TX(ls) + 7, TY(3) - 15, 11, C.mn, 'left', '600');
+    }
+  }
+
+  /* 轴刻度 */
+  txt(ctx, '0', px - 8, py + ph, 11, C.sub, 'right');
+  txt(ctx, k.toFixed(1), TX(k), py + ph + 12, 11, C.sub, 'center');
+
+  const lam = geo(t, k).y0 / geo(t, k).x0;
+  dot(ctx, TX(lam), TY(Math.min(k * k / lam, YMX)), 4, '#2f6bff');
+}
+
+/* ============ 结论面板 ============ */
+function drawPanel() {
+  const e = eOf(k);
+  const ok = k < 3;
+  ctx.fillStyle = '#fbfcfe';
+  rr(ctx, PN.x, PN.y, PN.w, PN.h, 12); ctx.fill();
+  ctx.strokeStyle = ok ? '#cfe4d8' : '#f2d7d3'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  const L = PN.x + 16;
+  let y = PN.y + 24;
+
+  txt(ctx, 'k = b/a', L, y, 14, C.sub, 'left');
+  txt(ctx, k.toFixed(2), PN.x + PN.w - 16, y, 16, '#1b2536', 'right', '700');
+  y += 28;
+  txt(ctx, 'e = √(1+k²)', L, y, 14, C.sub, 'left');
+  txt(ctx, e.toFixed(3), PN.x + PN.w - 16, y, 16, ok ? '#1f9d63' : '#c0392b', 'right', '700');
+
+  y += 18;
+  const bx = L, bw = PN.w - 32, by = y + 12, bh = 9;
+  const EMIN = 1, EMAX = 3.8;
+  const ex = ev => bx + bw * Math.min(1, Math.max(0, (ev - EMIN) / (EMAX - EMIN)));
+  ctx.fillStyle = '#e8edf5';
+  rr(ctx, bx, by, bw, bh, 4.5); ctx.fill();
+  const e10 = Math.sqrt(10);
+  ctx.fillStyle = 'rgba(31,157,99,.55)';
+  rr(ctx, bx, by, Math.max(2, ex(e10) - bx), bh, 4.5); ctx.fill();
+  ctx.strokeStyle = '#1f9d63'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ex(e10), by - 5); ctx.lineTo(ex(e10), by + bh + 5); ctx.stroke();
+  txt(ctx, '√10', ex(e10), by + bh + 15, 11, '#1f9d63', 'center', '700');
+  txt(ctx, 'e=1', bx, by + bh + 15, 11, C.sub, 'left');
+
+  const exx = ex(e);
+  ctx.fillStyle = ok ? '#1f9d63' : '#c0392b';
+  ctx.beginPath();
+  ctx.moveTo(exx, by - 5); ctx.lineTo(exx - 5, by - 13); ctx.lineTo(exx + 5, by - 13);
+  ctx.closePath(); ctx.fill();
+
+  y = by + bh + 34;
+  if (ok) {
+    txt(ctx, 'k < 3 ⟹ 曲线穿过 y = 3', L, y, 13, '#1f9d63', 'left', '600');
+    txt(ctx, '存在 P 使 k_MN = 3，e ∈ (1, √10)', L, y + 22, 13, '#1f9d63', 'left');
+  } else {
+    txt(ctx, 'k ≥ 3 ⟹ 整条曲线在 y = 3 之上', L, y, 13, '#c0392b', 'left', '600');
+    txt(ctx, 'k_MN 恒 > 3，无解', L, y + 22, 13, '#c0392b', 'left');
+  }
+  txt(ctx, '（k = 3 时只无限逼近，取不到）', L, y + 44, 11, C.sub, 'left');
+}
+
+/* ============ 主绘制 ============ */
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#1f3352';
+  ctx.fillRect(0, 0, W, 40);
+  txt(ctx, '双曲线 E：x²/a² − y²/b² = 1（a,b>0）· P 在第一象限', 18, 21, 15, '#fff', 'left', '600');
+  txt(ctx, '· k', 400, 21, 15, 'rgba(255,255,255,.75)', 'left');
+  txt(ctx, 'MN', 416, 24, 10, 'rgba(255,255,255,.75)', 'left');
+  txt(ctx, ' = 3 时求离心率范围', 430, 21, 15, '#fff', 'left', '600');
+
+  const g = geo(t, k);
+  updateView(g);
+  drawStage(g);
+  drawGraph();
+  drawPanel();
+
+  txt(ctx, 'OMPN 是平行四边形 ⟹ MN 恒过 OP 的中点', 20, 524, 12, C.sub, 'left');
+
+  if (locked && k < 3) {
+    ctx.fillStyle = 'rgba(209,72,63,.92)';
+    rr(ctx, ST.x + ST.w - 126, ST.y + 12, 114, 26, 8); ctx.fill();
+    txt(ctx, '已锁定 k_MN = 3', ST.x + ST.w - 69, ST.y + 25, 12, '#fff', 'center', '600');
+  }
+}
+
+/* ============ 交互 ============ */
+const btnPlay = document.getElementById('play');
+const btnReset = document.getElementById('reset');
+const btnLock = document.getElementById('lock');
+const slider = document.getElementById('ks');
+const kv = document.getElementById('kv');
+
+btnPlay.onclick = function () {
+  playing = !playing;
+  btnPlay.textContent = playing ? '暂停' : '播放';
+  btnPlay.classList.toggle('on', !playing);
+  if (playing) { locked = false; btnLock.classList.remove('on'); }
+};
+btnReset.onclick = function () {
+  t = T_MIN; locked = false; flash = 0; prevK = null;
+  btnLock.classList.remove('on');
+  playing = true; btnPlay.textContent = '暂停'; btnPlay.classList.remove('on');
+};
+btnLock.onclick = function () {
+  locked = !locked;
+  btnLock.classList.toggle('on', locked);
+  if (locked) { playing = false; btnPlay.textContent = '播放'; btnPlay.classList.add('on'); }
+};
+Array.prototype.forEach.call(document.querySelectorAll('.spd'), function (b) {
+  b.onclick = function () {
+    speed = parseFloat(b.dataset.s);
+    Array.prototype.forEach.call(document.querySelectorAll('.spd'), function (o) {
+      o.classList.toggle('on', o === b);
+    });
+  };
+});
+slider.oninput = function () {
+  k = parseFloat(slider.value);
+  kv.textContent = k.toFixed(2);
+};
+
+/* ============ 循环 ============ */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  if (locked) {
+    t = (k < 3) ? tStar(k) : T_MAX;
+  } else if (playing) {
+    t += dt * 0.30 * speed;
+    if (t > T_MAX) { t = T_MIN; prevK = null; }
+  }
+  flash *= 0.965;
+
+  const cur = kMN(t, k);
+  if (prevK !== null && prevK > 3 && cur <= 3 && prevK < 60) flash = 1;
+  prevK = cur;
+
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</html>
