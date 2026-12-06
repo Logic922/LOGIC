@@ -187,11 +187,10 @@ body{
 /* vim buffer 行：与列表同一 22px 行网格，折行时为 22 的整数倍 */
 .cline{
   display:flex;align-items:flex-start;
-  min-height:22px;line-height:22px;padding-left:2ch;
+  min-height:22px;line-height:22px;padding-left:6ch;
   font-size:13px;color:var(--fg);white-space:normal;user-select:none;
 }
-.cline .ln{flex:0 0 3ch;text-align:right;padding-right:1ch;color:var(--faint);font-size:11px}
-.cline .q{flex:0 0 1ch;color:var(--c5);padding-right:.6ch}
+.cline .q{flex:0 0 auto;color:var(--c5);padding-right:0}
 .cline .k{flex:0 0 auto;color:var(--c6);padding-right:1.5ch;white-space:pre}
 .cline .tx{position:relative;flex:1;min-width:0;color:var(--fg)}
 /* boot 那种闪烁光标块：不占位，叠在正文当前字符上，difference 反色 */
@@ -202,11 +201,10 @@ body{
 }
 .cline.focus .blk{visibility:visible}
 .cline.focus .blk.blink{animation:blink 1.05s steps(1) infinite}
-.cline.blank .ln,.cline.blank .q{color:var(--faint)}
+.cline.blank .q{color:var(--faint)}
 @media (max-width:640px){
-  .cline{padding-left:1ch}
+  .cline{padding-left:5ch}
   .cline .k{padding-right:1ch}
-  .cline .ln{flex-basis:2.6ch}
 }
 
 /* 底栏许可行 */
@@ -409,15 +407,13 @@ function render(){
               '<span class="nm">致谢</span></div>';
     } else if (it.type === 'cline' && it.blank){
       html += '<div class="cline blank'+(i===focus?' focus':'')+'" data-i="'+i+'">' +
-              '<span class="ln">&nbsp;</span>' +
               '<span class="q">~</span>' +
               '<span class="k"></span>' +
               '<span class="tx"><span class="blk"></span></span></div>';
     } else if (it.type === 'cline'){
       var c = CRED[it.r];
       html += '<div class="cline'+(i===focus?' focus':'')+'" data-i="'+i+'">' +
-              '<span class="ln">'+(it.r+1)+'</span>' +
-              '<span class="q"></span>' +
+              '<span class="q">'+(it.r+1)+'.&nbsp;</span>' +
               (c.k ? '<span class="k">'+esc(c.k)+'</span>' : '') +
               '<span class="tx"><span class="blk"></span>'+esc(c.t)+'</span></div>';
     } else {
