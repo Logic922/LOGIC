@@ -119,3 +119,12 @@
 - **标准流程**：① `apk update` → ② `apk version -l '<'` 看清单，确认全是 patch 级、无删包 → ③ 备份 `apk info -v` 与 `/etc/apk/world` 到 `/root/apkbackup/` → ④ 先升核心 11 件（musl、musl-utils、busybox、busybox-binsh、busybox-extras、alpine-release、apk-tools、zlib、ca-certificates、ca-certificates-bundle、ssl_client），升完立刻自检 shell/apk/python/curl → ⑤ 再 `apk upgrade --no-progress` 升其余 → ⑥ `apk fix --simulate` + 实测 python 的 zlib/gzip + curl 联网 + 关键工具（rg/ffmpeg/git/node）。
 - **判据**：`apk version -l '<'` 输出为空、`apk fix --simulate` 报 OK、world 文件与备份一致，三条同时满足才算完成。
 - **注意**：iSH 上的 `apk check` 不支持 `--no-progress`；升级前看电量/低电量模式，`/var/cache/apk` 索引可留不必删。完成后如实报版本变化表。
+
+## 14. HTML 分页不留白（2026-12-06 用户要求，适用于所有 HTML 产物）
+- **问题**：元素或表格被 `break-inside:avoid` 整体推到下一页，上一页底部留一大片空白；窗口缩放/reflow 后更明显。
+- **高度判据**：A4 内容区约 990px（96dpi）/ 265mm。凡带 `break-inside:avoid` 的块，实测高度必须 ≤ 250px（约 1/4 页）；超过就拆成小块，或改 `auto` 只让内部小元素 avoid。
+- **表格绝不整张 avoid**：不写 `table{break-inside:avoid}`（最大留白源）。改为 `thead{display:table-header-group}` 每页重复表头，`tr{break-inside:avoid}` 仅当行高 ≤ 80px，长说明行拆成多行；`td{orphans:2;widows:2}`。
+- **标题防孤悬**：`h2/h3{break-after:avoid}`（标题不落页底），正文 `orphans:2;widows:2`。
+- **大容器默认可断**：卡片列表、段落区用 `break-inside:auto`，子单元再 avoid；不要写固定 `height` 或 `min-height:100%`。
+- **多栏不留白**：Grid/Flex 等高卡片不要用 `align-items:stretch` 拉齐，内容不等高时短列会拖出大片空白；两栏各自独立高度。
+- **自检**：A4 视口 794×1123 下遍历元素，报出 `break-inside:avoid` 且高度 > 250px 的块，逐个处理后再交付。

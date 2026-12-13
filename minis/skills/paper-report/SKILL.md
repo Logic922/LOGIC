@@ -107,7 +107,7 @@ im.crop((150,700,1050,1100)).resize((1800,800),Image.LANCZOS).save('c_card.png')
 
 用 `assets/report-template.html` 作骨架，只改内容、不加装饰。
 
-**必须**：白底黑字、单文件、`max-width:800px`、细线表格、`@page{size:A4;margin:16mm 14mm}`、`.q{break-inside:avoid}`。
+**必须**：白底黑字、单文件、`max-width:800px`、细线表格、`@page{size:A4;margin:16mm 14mm}`。
 
 **禁止**（用户明确否决过"花里胡哨"）：深色主题、渐变背景、发光阴影、彩色卡片、环形进度图、彩色 chip 堆叠、动画。
 
@@ -146,6 +146,7 @@ body{font:15px/1.8 'FZSJ-YANZQKS','Songti SC',serif}
 - **仍然分隔**：`.fig`（图不能被切）、`tr`（表格行）、`.warn / .kv`、`.cap`（图注跟着图）。
 - **防孤行**：`.qh`、`.sol .lbl`、`h2` 用 `break-after:avoid`；正文 `orphans:2;widows:2`。
 - **表头重复**：`thead{display:table-header-group}`，明细表跨页后仍有表头。
+- **高度红线**：凡 `break-inside:avoid` 的块，实测高度 ≤ 250px（A4 内容区约 990px）；超了就拆开或放开。表格绝不整张 avoid。
 - 打印时 `svg{max-height:165mm}`，图不至于高到必须独占一页。
 
 自检方法：在桌面宽屏下用 JS 按 A4 内容高（`(297-28)*3.7795 ≈ 1017px`）贪心模拟分页，统计页尾空白率；超过 10% 就说明还有大块 `avoid` 在捣乱。

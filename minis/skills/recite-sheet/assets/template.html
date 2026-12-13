@@ -23,6 +23,11 @@ h2{font-size:13.5px;font-family:'FZSJ-YANZQKS',"Songti SC",serif;color:#20536b;
  letter-spacing:.06em;font-weight:600}
 h2 span{color:#8a9aa3;font-weight:400;letter-spacing:0;margin-left:8px;font-size:12px}
 .unit{margin:0 0 8px;break-inside:avoid}
+/* 分页：.unit 实测须 ≤250px（A4 内容区约 990px）；超过就在块内拆一段，或改 auto */
+th{break-after:avoid}
+tr{break-inside:avoid}
+td{orphans:2;widows:2}
+thead{display:table-header-group}
 .src{margin:0;text-indent:2em;line-height:1.8;letter-spacing:.01em}
 ruby{ruby-position:over}
 rt{font-family:ui-sans-serif,-apple-system,"Helvetica Neue",sans-serif;font-size:.5em;color:#b03a2e;font-weight:400}

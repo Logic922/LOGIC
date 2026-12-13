@@ -102,7 +102,7 @@ python3 /var/minis/skills/exam-vocab/scripts/vocab.py /tmp/paper.txt --out /var/
   `new RegExp('(?<![A-Za-z])(' + alts + ')(?![a-z])','gi')`（alts 里每个词还带 `(?:s|es|ed|ing|d)?`）
   在无标点的长听力段落上会灾难性回溯，WebView 直接卡死（实测导航 300 s 无响应）。
   已改为**按单词切分 + Map 查表 + 后缀剥离**（见模板 `mark()`），线性复杂度，8 段 300 词秒开。
-- **打印也是真实用途，必须打得出来**：`@media print` 要做完整的 A4 版式——`@page{size:A4;margin:14mm 12mm}`、配色全转黑白（`-webkit-print-color-adjust:exact` 保底）、搜索框/chips/★/tab 全部 `display:none`、`.word{break-inside:avoid}` 不跨页、字号收紧到 10pt / ctx 8.5pt、`.sechd` 加 `break-after:avoid`。
+- **打印也是真实用途，必须打得出来**：`@media print` 要做完整的 A4 版式——`@page{size:A4;margin:14mm 12mm}`、配色全转黑白（`-webkit-print-color-adjust:exact` 保底）、搜索框/chips/★/tab 全部 `display:none`、`.word{break-inside:auto}` ＋ `.hw{break-after:avoid}`（词条可跨页但不丢内容，避免整条被推到下页留白；单条实测 ≤250px 时才可改回 avoid）、字号收紧到 10pt / ctx 8.5pt、`.sechd` 加 `break-after:avoid`。
   能砍的只有**折叠面板里的详情**（`.det` 的词典例句与英文释义，那是点词才展开的二级内容）；`ctx`（原文语境）是词表本体，一律保留。
 - 原文对照里的**听力文本要人工润色**：脚本转写是毛坯（无标点、切块残句、`shit`/`RRT` 这类误识），
   直接塞进词表很难看。用"加标点 + 删噪声 + 缺失处留 `…`"的方式轻度整理，并给每段加 `【第 N 段材料】`。
@@ -140,7 +140,7 @@ EOF
 | 横向溢出 | 无 | `document.documentElement.scrollWidth <= innerWidth` |
 | 深色底透出 | 无 | 截图上半页与下半页，整页应白底 |
 | 控件残留 | 无 | 搜索框 / chips / ★ / 底部 tab 都不该出现 |
-| 跨页断裂 | 词条完整 | 滚到底，看有没有半个词块被切断（`.word{break-inside:avoid}` 生效） |
+| 跨页断裂 | 内容不丢、无大片空白 | `.word` 可跨页；检查页尾空白是否 < 1/4 页，词条不被无声截掉 |
 | 语境是否保留 | 有 | 每个词下面应有 1—2 行 `ctx`，不是只剩词头 |
 
 检查完 `rm _printcheck.html`。
