@@ -290,7 +290,7 @@ def home_resources(with_teach=True):
                 dirs[:] = []
                 continue
         for n in files:
-            if not n.lower().endswith((".html", ".htm")) or n == "test.html":
+            if not n.lower().endswith((".html", ".htm", ".pdf")) or n == "test.html":
                 continue
             local = os.path.join(root, n)
             size = _dir_size(root) if n == "index.html" else os.path.getsize(local)
