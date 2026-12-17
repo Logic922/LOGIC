@@ -30,10 +30,11 @@
   }
   #bgA.on,#bgB.on{opacity:1;}
   /* 看背景模式：界面整体退场，只剩图 */
-  .topbar,.msgs,.composer{transition:opacity .38s ease, transform .38s ease;}
+  .topbar,.msgs,.composer,.choices{transition:opacity .38s ease, transform .38s ease;}
   body.peeking .topbar{opacity:0;transform:translateY(-14px);pointer-events:none;}
   body.peeking .msgs{opacity:0;pointer-events:none;}
   body.peeking .composer{opacity:0;transform:translateY(16px);pointer-events:none;}
+  body.peeking .choices{opacity:0;transform:translateY(10px);pointer-events:none;}
   body.peeking .drawer,body.peeking .scrim{opacity:0;pointer-events:none;}
   /* 过渡没跑起来（WebView 冻结 transition:all 时 visibility 也不翻转）→ 直接掐掉 */
   body.peekhard .app,body.peekhard .app *,
@@ -95,7 +96,8 @@
 
   /* ---------- 气泡 ---------- */
   .msg{margin-bottom:14px;max-width:86%;}
-  .msg-user{margin-left:auto;display:flex;justify-content:flex-end;}
+  .msg-user{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;}
+  .msg-user .tools{justify-content:flex-end;}
   .msg-asst{margin-right:auto;}
   .bubble{
     padding:11px 14px;border-radius:18px;word-break:break-word;white-space:pre-wrap;
@@ -132,6 +134,27 @@
     background:rgba(16,9,22,.52);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
     border:1px solid rgba(255,255,255,.07);}
   .empty em{color:var(--faint);font-style:normal;font-size:12px;}
+
+  /* ---------- 备选回复（galgame 选项） ---------- */
+  .choices{display:none;flex-direction:column;gap:7px;padding:2px 12px 8px;}
+  .choices.show{display:flex;}
+  .choice{
+    display:flex;align-items:center;gap:8px;padding:9px 12px 9px 13px;border-radius:14px;
+    background:rgba(22,13,30,.74);border:1px solid rgba(255,158,196,.26);
+    border-left:3px solid rgba(255,158,196,.72);
+    color:var(--ink);font-size:13px;line-height:1.45;cursor:pointer;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 6px 18px rgba(0,0,0,.22);transition:.18s;animation:choiceIn .26s ease both;
+  }
+  .choice:nth-child(2){animation-delay:.05s;}
+  @keyframes choiceIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .choice:active{transform:scale(.985);background:rgba(255,158,196,.16);}
+  .choice .ctext{flex:1;min-width:0;}
+  .choice .cedit{
+    flex:0 0 auto;background:none;border:none;color:var(--faint);font-size:14px;
+    padding:4px 2px;cursor:pointer;font-family:inherit;line-height:1;
+  }
+  .choice .cedit:active{color:var(--pink);}
 
   /* ---------- 输入区 ---------- */
   .composer{
@@ -211,6 +234,7 @@
   .mini.pri{background:linear-gradient(135deg,rgba(255,158,196,.9),rgba(186,124,255,.86));color:#2b0f24;border:none;font-weight:600;}
   .mini.danger{color:#ff9a9a;border-color:rgba(255,120,120,.22);}
   .hint{font-size:10.5px;color:var(--faint);line-height:1.6;margin-top:5px;}
+  .field.off{opacity:.42;pointer-events:none;}
 
   .seg{display:flex;gap:6px;}
   .seg button{
@@ -275,6 +299,8 @@
   </div>
 
   <div class="msgs" id="msgs"></div>
+
+  <div class="choices" id="choices"></div>
 
   <div class="composer">
     <textarea id="input" rows="1" placeholder="想说什么就说吧……"></textarea>
@@ -347,6 +373,21 @@
   <div class="switch">
     <span>边说边显示（流式）</span>
     <label class="sw"><input id="stream" type="checkbox" checked><i></i></label>
+  </div>
+
+  <div class="sect">玩 法</div>
+  <div class="switch">
+    <span>galgame 选项（每轮给两条）</span>
+    <label class="sw"><input id="galgame" type="checkbox" checked><i></i></label>
+  </div>
+  <div class="switch">
+    <span>字数强调</span>
+    <label class="sw"><input id="wordLimitOn" type="checkbox"><i></i></label>
+  </div>
+  <div class="field" id="wordLimitField">
+    <label>目标字数 <span id="wordLimitVal" style="color:var(--pink)">80</span></label>
+    <input id="wordLimit" type="range" min="20" max="300" step="10" value="80">
+    <div class="hint">开着的时候，每次发送都会在原文后面自动补一句“控制在 N 字以内”，只发给模型，不显示在气泡里。</div>
   </div>
 
   <div class="sect">画面</div>
@@ -427,9 +468,12 @@ const store = {
 };
 const LS_KEY = "moon_api_key", LS_BASE = "moon_base_url",
       LS_PROMPT = "moon_default_prompt", LS_CONVS = "moon_conversations",
-      LS_BG = "moon_bg_cfg", LS_BG_LAST = "moon_bg_last";
+      LS_BG = "moon_bg_cfg", LS_BG_LAST = "moon_bg_last", LS_UI = "moon_ui";
 
 let conversations = [], activeId = null, controller = null, saveTimer = null;
+let ui = { galgame: true, wordOn: false, word: 80 };
+try { ui = Object.assign(ui, JSON.parse(store.get(LS_UI) || "{}")); } catch(e){}
+function saveUi(){ store.set(LS_UI, JSON.stringify(ui)); }
 
 function saveConvs(now){
   clearTimeout(saveTimer);
@@ -440,6 +484,193 @@ function loadConvs(){
   try { conversations = JSON.parse(store.get(LS_CONVS)) || []; } catch(e){ conversations = []; }
 }
 const getActive = () => conversations.find(c => c.id === activeId) || null;
+
+/* ============ 开场白 & 备选回复 ============ */
+const OPENERS = [
+  "……你来啦。我还以为今天等不到人了。",
+  "嗯？先别急着说话，坐过来一点。",
+  "今天过得怎么样？我一直在听。",
+  "窗外的风有点凉……你想聊点什么？",
+  "来了就好。要说什么都行，我在。"
+];
+const openerMsg = () => ({ role: "assistant", content: OPENERS[Math.floor(Math.random() * OPENERS.length)] });
+const FALLBACK_CHOICES = [
+  ["嗯……然后呢？", "你今天在想什么？"],
+  ["说来听听。", "我有点困了，陪我一会儿。"],
+  ["这个我不太懂，再说细一点。", "换个话题吧。"],
+  ["我也是这么想的。", "……你怎么看？"],
+  ["先别急着回答，让我想想。", "抱一下。"],
+  ["今天有点累，只想听你说话。", "你那边下雨了吗？"]
+];
+function seedOpener(c){
+  if(c && (!c.messages || !c.messages.length)) c.messages = [openerMsg()];
+}
+
+/* 输入框上方的两条预生成回复 */
+function renderChoices(){
+  const box = $("choices"), c = getActive();
+  const list = (c && c.suggestions) || [];
+  box.innerHTML = "";
+  if(!ui.galgame || !list.length || $("send").disabled){ box.classList.remove("show"); return; }
+  list.forEach(text => {
+    const b = document.createElement("div");
+    b.className = "choice";
+    const t = document.createElement("span");
+    t.className = "ctext";
+    t.textContent = text;
+    t.onclick = () => sendMessage(text);
+    const e = document.createElement("button");
+    e.className = "cedit";
+    e.textContent = "✎";
+    e.title = "填进输入框再改";
+    e.onclick = ev => {
+      ev.stopPropagation();
+      $("input").value = text; autoGrow(); $("input").focus();
+    };
+    b.appendChild(t); b.appendChild(e);
+    box.appendChild(b);
+  });
+  box.classList.add("show");
+}
+
+/* 从模型输出里尽量榨出两句像样的选项 */
+function parseChoices(txt, avoid){
+  const raw = [];
+  const a = txt.indexOf("["), b = txt.lastIndexOf("]");
+  if(a >= 0 && b > a){
+    try {
+      const arr = JSON.parse(txt.slice(a, b + 1));
+      if(Array.isArray(arr)) arr.forEach(x => raw.push(x));
+    } catch(e){ /* 不是严格 JSON，按行拆 */ }
+  }
+  if(raw.length < 2){
+    /* 不是 JSON：优先抓引号里的句子，其次按行拆 */
+    const quoted = [];
+    const re = /["“「『]([^"”」』\n]{2,24})["”」』]/g;
+    let m;
+    while((m = re.exec(txt)) !== null) quoted.push(m[1]);
+    if(quoted.length >= 2) quoted.forEach(x => raw.push(x));
+    else{
+      txt.split(/\n+/).forEach(line => {
+        const s = line.trim();
+        if(!s) return;
+        if(/^(好的|当然|可以|没问题|下面是|以下是|这是|给你|稍等)[，,。：:!！]?$/.test(s)) return;
+        raw.push(s);
+      });
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  raw.map(s => String(s)
+      .replace(/^\s*(?:[-*•·]|\d+\s*[.、)）]|选项\s*\d*\s*[:：]?)\s*/, "")
+      .replace(/^["'“”「」『』\s]+|["'“”「」『』\s]+$/g, "")
+      .replace(/^我\s*[:：]\s*/, "")
+      .trim())
+    .forEach(s => {
+      if(!s || s.length < 2 || s.length > 24) return;
+      if(avoid && s === avoid) return;
+      if(seen.has(s)) return;
+      seen.add(s); out.push(s);
+    });
+  return out;
+}
+
+async function requestSuggestions(c){
+  if(!ui.galgame) return;
+  const stamp = c.messages.length;
+  let picks = null;
+  try {
+    const key = store.get(LS_KEY);
+    if(!key) throw new Error("no key");
+    const url = $("baseUrl").value.trim() || "https://api.deepseek.com/chat/completions";
+    /* 系统提示词原样使用；对话按原有角色排列，最后一条只是格式要求 */
+    const msgs = [];
+    if(c.system) msgs.push({ role: "system", content: c.system });
+    c.messages.filter(m => m.content).slice(-6).forEach(m => {
+      msgs.push({ role: m.role, content: String(m.content).slice(0, 400) });
+    });
+    msgs.push({ role: "user", content:
+      "先停一下。接下来该由「我」开口了：请用第一人称，帮我写 4 句我可能说出口的话。" +
+      "每句 5–18 个字，口语、不肉麻、不复述你刚才说过的话；四句的方向要不一样" +
+      "（比如顺着接、岔开话题、反问、玩笑）。只输出 JSON 数组，例如 [\"话一\",\"话二\",\"话三\",\"话四\"]，" +
+      "不要编号、不要解释、不要「好的」这类开场白。" });
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({
+        model: c.model, stream: false, temperature: 0.9, max_tokens: 240,
+        messages: msgs
+      })
+    });
+    if(res.ok){
+      const j = await res.json();
+      const txt = (j.choices?.[0]?.message?.content || "").trim();
+      const lastAsst = [...c.messages].reverse().find(m => m.role === "assistant" && m.content);
+      const list = parseChoices(txt, lastAsst ? String(lastAsst.content).trim() : "");
+      if(list.length >= 2) picks = list.slice(0, 2);
+    }
+  } catch(e){ picks = null; }
+  if(!picks || picks.length < 2){
+    const bag = FALLBACK_CHOICES[Math.floor(Math.random() * FALLBACK_CHOICES.length)];
+    picks = bag.slice();
+    const have = new Set(picks);
+    for(const alt of FALLBACK_CHOICES.flat()){
+      if(picks.length >= 2) break;
+      if(!have.has(alt)){ picks.push(alt); have.add(alt); }
+    }
+  }
+  if(getActive() !== c) return;
+  if(c.messages.length !== stamp) return;   /* 对话已往前走或消息被删，丢弃这次结果 */
+  c.suggestions = picks.slice(0, 2);
+  saveConvs(true);
+  renderChoices();
+}
+
+/* 第一句话由模型生成（失败/没 Key 才用本地兜底） */
+async function generateOpener(c){
+  const holder = c.messages[0];
+  if(!holder || holder.role !== "assistant" || holder.content) return;
+  const fallback = OPENERS[Math.floor(Math.random() * OPENERS.length)];
+  const put = txt => {
+    if(c.messages[0] !== holder || holder.content) return;
+    if(c.messages.some(m => m.role === "user")){
+      /* 对方已经先开口了，这条空开场就没必要留着 */
+      c.messages.splice(0, 1);
+      saveConvs(true);
+      if(getActive() === c) renderMsgs();
+      return;
+    }
+    holder.content = txt;
+    saveConvs(true);
+    if(getActive() === c) renderMsgs();
+  };
+  let line = null;
+  try {
+    const key = store.get(LS_KEY);
+    if(!key) throw new Error("no key");
+    const url = $("baseUrl").value.trim() || "https://api.deepseek.com/chat/completions";
+    /* 系统提示词原样使用，不往里面追加任何自己写的内容 */
+    const msgs = [];
+    if(c.system) msgs.push({ role: "system", content: c.system });
+    msgs.push({ role: "user", content: "你好" });
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({
+        model: c.model, stream: false, temperature: 1.05, max_tokens: 90,
+        messages: msgs
+      })
+    });
+    if(res.ok){
+      const j = await res.json();
+      let txt = (j.choices?.[0]?.message?.content || "").trim();
+      txt = txt.split("\n").map(s => s.trim()).filter(Boolean)[0] || "";
+      txt = txt.replace(/^["'“”「」『』\s]+|["'“”「」『』\s]+$/g, "");
+      if(txt && txt.length <= 60) line = txt;
+    }
+  } catch(e){ line = null; }
+  put(line || fallback);
+}
 
 /* ============ 抽屉 ============ */
 const scrim = $("scrim");
@@ -468,13 +699,14 @@ document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeDrawers)
 /* ============ 会话 ============ */
 function newConv(){
   const c = {
-    id: uuid(), title: "还没有名字的夜话", messages: [],
+    id: uuid(), title: "还没有名字的夜话", messages: [{ role: "assistant", content: "" }],
     system: store.get(LS_PROMPT) || "",
     temperature: 0.7, model: "deepseek-chat", maxTokens: 2048, stream: true
   };
   conversations.unshift(c);
   activeId = c.id;
   saveConvs(true); renderAll(); closeDrawers();
+  generateOpener(c);
 }
 
 function renderConvs(){
@@ -505,10 +737,11 @@ function renderAll(){
   $("model").value = c.model || "deepseek-chat";
   $("maxTokens").value = c.maxTokens ?? 2048;
   $("stream").checked = c.stream !== false;
-  $("brandSub").textContent = c.title && c.messages.length
+  $("brandSub").textContent = c.title && c.messages.some(m => m.role === "user")
     ? c.title.slice(0, 26)
     : "somewhere only we know";
   renderMsgs();
+  renderChoices();
 }
 
 function renderMsgs(){
@@ -540,6 +773,14 @@ function renderMsgs(){
       dl.onclick = () => delMsg(i);
       tools.appendChild(rg); tools.appendChild(dl);
       wrap.appendChild(tools);
+    } else {
+      const tools = document.createElement("div");
+      tools.className = "tools";
+      const dl = document.createElement("button");
+      dl.textContent = "删掉";
+      dl.onclick = () => delMsg(i);
+      tools.appendChild(dl);
+      wrap.appendChild(tools);
     }
     box.appendChild(wrap);
   });
@@ -561,13 +802,21 @@ function delConv(id){
 }
 function delMsg(i){
   const c = getActive(); if(!c) return;
-  c.messages.splice(i, 1); saveConvs(true); renderMsgs();
+  const m = c.messages[i];
+  if(!m) return;
+  c.messages.splice(i, 1);
+  if(m.role === "user" && c.messages[i] && c.messages[i].role === "assistant"){
+    c.messages.splice(i, 1);   /* 自己的话删了，它那句回答也跟着走 */
+  }
+  c.suggestions = null;
+  saveConvs(true); renderMsgs(); renderChoices();
 }
 
 /* ============ 请求 ============ */
 function setSending(v){
   $("send").disabled = v;
   $("stop").classList.toggle("show", v);
+  renderChoices();
 }
 
 async function callAPI(c, onDelta, signal){
@@ -576,10 +825,16 @@ async function callAPI(c, onDelta, signal){
   const url = $("baseUrl").value.trim() || "https://api.deepseek.com/chat/completions";
   const msgs = [];
   if(c.system) msgs.push({ role: "system", content: c.system });
-  c.messages.forEach(m => {
+  let lastUser = -1;
+  c.messages.forEach((m, i) => { if(m.role === "user" && m.content) lastUser = i; });
+  c.messages.forEach((m, i) => {
     if(!m.content) return;
     if(m.role === "assistant" && !m.content.trim()) return;
-    msgs.push({ role: m.role, content: m.content });
+    let content = String(m.content);
+    if(i === lastUser && ui.wordOn && ui.word > 0){
+      content += "（请把回答控制在 " + ui.word + " 字以内。）";
+    }
+    msgs.push({ role: m.role, content });
   });
   const body = {
     model: c.model, messages: msgs, stream: !!c.stream,
@@ -626,14 +881,16 @@ async function callAPI(c, onDelta, signal){
 }
 
 /* ============ 发送 / 生成 ============ */
-async function sendMessage(){
+async function sendMessage(text){
   const c = getActive();
   if(!c) return;
-  const text = $("input").value.trim();
+  if(text === undefined) text = $("input").value;
+  text = String(text).trim();
   if(!text || $("send").disabled) return;
-  const fresh = c.messages.length === 0;
+  const fresh = !c.messages.some(m => m.role === "user");
   c.messages.push({ role: "user", content: text });
   if(fresh){ c.title = text.slice(0, 20); }
+  c.suggestions = null;
   $("input").value = ""; autoGrow();
   saveConvs(true); renderAll();
   await generateLast(c);
@@ -657,6 +914,7 @@ async function generateLast(c){
       patchLast(assistant.content);
     }, controller.signal);
     if(!assistant.content) assistant.content = "……（她把脸别过去了）";
+    requestSuggestions(c);
   } catch(err){
     if(err.name === "AbortError") assistant.content += "\n\n[被你打断了]";
     else assistant.content += "\n\n[出错了] " + err.message;
@@ -862,6 +1120,29 @@ $("baseUrl").onchange = e => t(LS_BASE, e.target.value.trim());
 $("model").onchange = e => { const c = getActive(); if(c){ c.model = e.target.value; saveConvs(true); } };
 $("maxTokens").onchange = e => { const c = getActive(); if(c){ c.maxTokens = parseInt(e.target.value, 10) || 2048; saveConvs(true); } };
 $("stream").onchange = e => { const c = getActive(); if(c){ c.stream = e.target.checked; saveConvs(true); } };
+
+/* 玩法开关 */
+function syncUiSettings(){
+  $("galgame").checked = ui.galgame !== false;
+  $("wordLimitOn").checked = !!ui.wordOn;
+  $("wordLimit").value = String(ui.word || 80);
+  $("wordLimitVal").textContent = ui.word || 80;
+  $("wordLimitField").classList.toggle("off", !ui.wordOn);
+}
+$("galgame").onchange = e => {
+  ui.galgame = e.target.checked; saveUi();
+  if(!ui.galgame){
+    const c = getActive();
+    if(c){ c.suggestions = null; saveConvs(true); }
+  }
+  renderChoices();
+};
+$("wordLimitOn").onchange = e => { ui.wordOn = e.target.checked; saveUi(); syncUiSettings(); };
+$("wordLimit").oninput = e => {
+  ui.word = parseInt(e.target.value, 10) || 80;
+  saveUi();
+  $("wordLimitVal").textContent = ui.word;
+};
 $("temperature").oninput = e => {
   $("tempVal").textContent = e.target.value;
   const c = getActive(); if(c) c.temperature = parseFloat(e.target.value);
@@ -886,14 +1167,16 @@ $("loadPromptDefault").onclick = () => {
 $("clearMsgs").onclick = () => {
   const c = getActive(); if(!c) return;
   if(confirm("真的要把这段对话全部忘掉？系统提示词会留着。")){
-    c.messages = []; c.title = "还没有名字的夜话";
-    saveConvs(true); renderAll();
+    c.messages = [{ role: "assistant", content: "" }]; c.title = "还没有名字的夜话"; c.suggestions = null;
+    saveConvs(true); renderAll(); generateOpener(c);
   }
 };
 $("wipeAll").onclick = () => {
   if(confirm("所有对话、设置、Key 都会消失，不能找回。")){
-    [LS_KEY, LS_BASE, LS_PROMPT, LS_CONVS, LS_BG, LS_BG_LAST].forEach(k => store.del(k));
+    [LS_KEY, LS_BASE, LS_PROMPT, LS_CONVS, LS_BG, LS_BG_LAST, LS_UI].forEach(k => store.del(k));
     conversations = []; activeId = null;
+    ui = { galgame: true, wordOn: false, word: 80 };
+    syncUiSettings();
     newConv();
     $("apiKey").value = "";
     bgCfg = Object.assign({}, BG_DEFAULT); bgSyncUI(); bgRestart();
@@ -939,15 +1222,22 @@ $("newConv").onclick = newConv;
 
   if(!conversations.length){
     const c = {
-      id: uuid(), title: "还没有名字的夜话", messages: [],
+      id: uuid(), title: "还没有名字的夜话", messages: [{ role: "assistant", content: "" }],
       system: store.get(LS_PROMPT) || "",
       temperature: 0.7, model: "deepseek-chat", maxTokens: 2048, stream: true
     };
     conversations.push(c); activeId = c.id;
+    setTimeout(() => generateOpener(c), 0);
   } else {
+    conversations.forEach(c => { if(!Array.isArray(c.messages)) c.messages = []; seedOpener(c); });
     activeId = conversations[0].id;
   }
   renderAll();
+  syncUiSettings();
+  (function resumeOpener(){
+    const ac = getActive();
+    if(ac && ac.messages.length === 1 && ac.messages[0].role === "assistant" && !ac.messages[0].content) generateOpener(ac);
+  })();
 
   bgSyncUI();
   $("peekFade").checked = bgCfg.peekFade !== false;
