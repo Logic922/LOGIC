@@ -36,6 +36,24 @@ TEACH_WHITELIST_TOP = {"英语": ("重点背诵",)}
 REPO = os.environ.get("MINIS_SYNC_REPO") or "Logic922/LOGIC"
 BRANCH = os.environ.get("MINIS_SYNC_BRANCH") or "main"
 TOKEN = os.environ.get("GITHUB_PAT", "")
+# 用户标记为「不同步」的路径（仓库路径或前缀，一行一条，# 注释）。命中的文件
+# 不再出现在 status / verify / home 里，也不会被 push。
+SKIP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skip.txt")
+
+
+def load_skip():
+    if not os.path.exists(SKIP_FILE):
+        return []
+    out = []
+    for line in open(SKIP_FILE, encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.append(line.rstrip("/"))
+    return out
+
+
+def is_skipped(path, skips):
+    return any(path == s or path.startswith(s + "/") for s in skips)
 
 README_HEAD = """# Minis 助手配置备份（iOS）
 
@@ -234,6 +252,11 @@ def diff_files(with_logs=False, with_teach=True):
         elif remote[path] != sha:
             changed.append((path, p))
     orphan = sorted(set(remote) - set(local))
+    skips = load_skip()
+    if skips:
+        new = [x for x in new if not is_skipped(x[0], skips)]
+        changed = [x for x in changed if not is_skipped(x[0], skips)]
+        orphan = [p for p in orphan if not is_skipped(p, skips)]
     return new, changed, orphan
 
 
@@ -311,6 +334,9 @@ def report_home(with_teach=True):
         print("[主页] 未找到 %s，跳过条目检查" % HOME_INDEX)
         return
     res = home_resources(with_teach)
+    skips = load_skip()
+    if skips:
+        res = {p: v for p, v in res.items() if not is_skipped(p, skips)}
     missing = sorted(p for p in res if p not in entries)
     stale = sorted(p for p in entries if p not in res)
     if not res:
@@ -345,6 +371,9 @@ def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s%s" % (
         total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)",
         "" if with_teach else "；教学资源未包含"))
+    skips = load_skip()
+    if skips:
+        print("（不同步清单 %d 条已忽略：%s）" % (len(skips), ", ".join(skips)))
     if with_teach:
         report_home(with_teach)
     return total
@@ -400,9 +429,10 @@ def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=
 def verify(quiet=False, with_teach=True):
     remote = remote_map()
     local = collect_local(False, with_teach)
+    skips = load_skip()
     bad = []
     for path, p in local.items():
-        if path.startswith("minis/README.md"):
+        if path.startswith("minis/README.md") or is_skipped(path, skips):
             continue
         if remote.get(path) != blob_sha(open(p, "rb").read()):
             bad.append(path)
@@ -410,6 +440,37 @@ def verify(quiet=False, with_teach=True):
         bad.append("minis/README.md")
     print("校验：线上 minis + 教学资源文件 %d 个，与本地不一致：%s" % (len(remote), bad if bad else "无"))
     return not bad
+
+
+def cmd_skip(args):
+    skips = load_skip()
+    if not args or args[0] == "list":
+        print("不同步清单（%d）：" % len(skips))
+        for s in skips:
+            print("  " + s)
+        return
+    op, rest = args[0], args[1:]
+    if op in ("add", "rm", "remove"):
+        if not rest:
+            sys.exit("用法: sync.py skip %s <仓库路径或前缀>" % op)
+        for p in rest:
+            p = p.strip().rstrip("/")
+            if not p:
+                continue
+            if op == "add":
+                if p not in skips:
+                    skips.append(p)
+            else:
+                skips = [s for s in skips if s != p]
+        with open(SKIP_FILE, "w", encoding="utf-8") as f:
+            f.write("# 不同步清单：仓库路径或前缀，一行一条；命中的文件不出现在 status/push/verify/home\n")
+            for s in skips:
+                f.write(s + "\n")
+        print("不同步清单（%d）：" % len(skips))
+        for s in skips:
+            print("  " + s)
+    else:
+        sys.exit("用法: sync.py skip [list|add <路径>|rm <路径>]")
 
 
 def main():
@@ -426,6 +487,8 @@ def main():
         cmd_push(with_logs, "--yes" in flags, with_teach, prune)
     elif cmd == "verify":
         sys.exit(0 if verify(False, with_teach) else 1)
+    elif cmd == "skip":
+        cmd_skip(cmds[1:])
     elif cmd == "home":
         report_home(with_teach)
     else:

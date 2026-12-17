@@ -1,0 +1,3 @@
+# 不同步清单：仓库路径或前缀，一行一条；命中的文件不出现在 status/push/verify/home
+projects/学习资源/英语/重点背诵/hockey-timeout
+projects/学习资源/语文/屈原列传批改
