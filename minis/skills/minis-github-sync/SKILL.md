@@ -66,9 +66,10 @@ python3 /var/minis/skills/minis-github-sync/scripts/sync.py home
 ## 二、标准流程（用脚本，别手搓）
 
 ```sh
-python3 /var/minis/skills/minis-github-sync/scripts/sync.py status            # 只看差异（含教学资源）
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py status            # 只看差异（按项目编号，含教学资源）
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py status --no-teach # 只看技能/人格差异
-python3 /var/minis/skills/minis-github-sync/scripts/sync.py push     # 推差异（推送前必须拿到用户确认）
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py push --only=1,2   # 只推 status 里勾中的项目（不写 --only 推全部）
+python3 /var/minis/skills/minis-github-sync/scripts/sync.py push --only=1 --dry-run  # 干跑：只打印不推送
 python3 /var/minis/skills/minis-github-sync/scripts/sync.py home     # 只查主页条目差集（推送后必跑）
 # 需要删线上文件时（用户明确点头后）：push --prune-prefix=minis/skills/wenyan-zhuyin/ [--prune-prefix=…]
 # 不同步清单（用户说「这个别同步了」就加进去，以后不再出现在任何列表里）
@@ -96,7 +97,8 @@ python3 /var/minis/skills/minis-github-sync/scripts/sync.py skip rm  <路径>
 1. **不要 `git clone` 整个仓库**：LOGIC 仓库有几十 MB 图片，iSH 上很慢。`--filter=blob:none --sparse` 也被用户打断过。用 Contents/Trees API 只传文本文件。
 2. **不删线上文件**：`ORPHAN` 只在报告里列出，不自动删除。删文件要用户单独确认。
 3. **推送前必须得到用户明确确认**（GLOBAL.md 第 9 条）：用户说「同步/更新仓库」= 授权本次推送；但涉及删除、改目录结构、改 README 结构时先问一句。
-   - **按项确认**（2026-12-17 起）：先跑 `status`，把待推文件列成带序号的清单（每项写类型/路径/大小），用可多选卡片让用户勾选，**只推用户勾中的**（剩下的留在本地）。用户标记「不同步」的项写进 `skip.txt`（`sync.py skip add <路径>`），之后不再出现在清单里。
+   - **按项确认**（2026-12-17 起，**以项目为单位**，不按文件细分）：先跑 `status`，输出是带序号的项目清单 —— 一个技能 = 一整项（`[1] 技能 minis/skills/<name>`），一个教学资源 = 一整项（`[N] 教学资源 <学科>/<slug>`，同目录 `index.html` + 附属 js/css/图 归一起），`minis/GLOBAL.md`、`SOUL.md`、`README.md` 各自一项。用多选卡片让用户勾选（卡片选项写「[1]+[2]」这类序号），**只推用户勾中的**：`sync.py push --only=1,2`（不写 `--only` 才推全部）。技能更新就是整个技能一起更新，不拆文件。用户标记「不同步」的项写进 `skip.txt`（`sync.py skip add <路径>`），之后不再出现在清单里。
+   - **`push` 支持 `--dry-run`**（只打印将推/未选中，不发任何请求），拿不准先干跑。**任何子命令都不支持 `--help`**：`--help` 会被当成未知 flag 忽略然后真执行，查用法只看本文件/读源码。
    - `教学资源/README.md` 的差异不要原样推：英语的 听力/试卷分析 等仅本地目录不得写进线上 README（连存在都不能暴露），只推公开目录的说明（如语文加新目录）。做法：先把本地 README 的英语段恢复成线上版本，核对 diff 只剩公开部分再推。
 4. **一次 commit 推完所有改动**，commit message 说明改了什么（`sync minis skills: add X, refresh Y`）。
 5. 推完必须校验 sha 一致，把 commit sha 报给用户。

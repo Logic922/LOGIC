@@ -5,8 +5,10 @@
 - 教学资源（`/var/minis/shared/教学资源/`）→ 仓库 `projects/学习资源/`（即个人主页展示的那份）
 
 用法:
-    python3 sync.py status [--with-logs] [--no-teach]   # 只看差异
-    python3 sync.py push   [--with-logs] [--no-teach] [--yes] # 提交差异（--yes 跳过确认提示）
+    python3 sync.py status [--with-logs] [--no-teach]   # 只看差异（按项目编号）
+    python3 sync.py push   [--with-logs] [--no-teach] [--yes] [--only=1,2] [--dry-run]
+                                                         # 提交差异；--only 只推 status 里对应序号的项目
+                                                         # --dry-run 只打印不推送（测试用）
     python3 sync.py verify [--no-teach]                 # 只校验线上与本地 sha 是否一致
     python3 sync.py home   [--no-teach]                 # 只检查主页条目与教学资源的差集
 
@@ -355,21 +357,92 @@ def report_home(with_teach=True):
         print("[主页] 学习资源条目与仓库一致（%d 个）" % len(res))
 
 
+def project_of(path):
+    """把仓库路径归到「同步项」：一个技能 / 一个教学资源项目 / 一份配置文件。"""
+    if path.startswith("minis/skills/"):
+        parts = path.split("/")
+        if len(parts) > 3:
+            return ("技能", "minis/skills/" + parts[2])
+    if path == "minis/README.md":
+        return ("说明", path)
+    if path.startswith("minis/"):
+        return ("配置", path)
+    if path.startswith(TEACH_PREFIX):
+        parts = path[len(TEACH_PREFIX):].split("/")
+        # 与 index.html 同目录的附属文件（js/css/图片）算同一个资源项目
+        if len(parts) > 1 and os.path.isfile(os.path.join(TEACH, *parts[:-1], "index.html")):
+            return ("教学资源", TEACH_PREFIX + "/".join(parts[:-1]))
+        return ("教学资源", path)
+    return ("其他", path)
+
+
+def group_diff(new, changed, rchg):
+    """按项目分组并按序号排序；序号即用户勾选/push --only 用的编号。"""
+    groups = {}
+    for p, _ in new:
+        groups.setdefault(project_of(p), {"new": [], "changed": [], "readme": False})["new"].append(p)
+    for p, _ in changed:
+        groups.setdefault(project_of(p), {"new": [], "changed": [], "readme": False})["changed"].append(p)
+    if rchg:
+        groups.setdefault(project_of("minis/README.md"), {"new": [], "changed": [], "readme": False})["readme"] = True
+    out = []
+    for kind, key in sorted(groups, key=lambda k: (k[0] != "技能", k[1])):
+        g = groups[(kind, key)]
+        out.append({"kind": kind, "key": key, "new": sorted(g["new"]),
+                    "changed": sorted(g["changed"]), "readme": g["readme"]})
+    return out
+
+
+def group_size(g):
+    total = 0
+    for p in g["new"] + g["changed"]:
+        lp = collect_local_path(p)
+        try:
+            total += os.path.getsize(lp) if lp else 0
+        except OSError:
+            pass
+    return total
+
+
+def collect_local_path(path):
+    if path.startswith("minis/skills/"):
+        return os.path.join(SKILLS, path[len("minis/skills/"):])
+    if path.startswith("minis/logs/"):
+        return None
+    if path.startswith("minis/"):
+        return os.path.join(MEM, path[len("minis/"):])
+    if path.startswith(TEACH_PREFIX):
+        return os.path.join(TEACH, path[len(TEACH_PREFIX):])
+    return None
+
+
+def print_groups(groups, home=TEACH_PREFIX):
+    for i, g in enumerate(groups, 1):
+        n = len(g["new"]) + len(g["changed"]) + (1 if g["readme"] else 0)
+        size = group_size(g)
+        print("[%d] %s  %s  （%d 文件：新增 %d / 修改 %d%s%s）" % (
+            i, g["kind"], g["key"].replace(home, "") if g["kind"] == "教学资源" and g["key"].startswith(home) else g["key"],
+            n, len(g["new"]), len(g["changed"]) + (1 if g["readme"] else 0),
+            "，" + _size_text(size) if size else "", ""))
+        for p in g["new"]:
+            print("      NEW   " + p[len(g["key"]) + 1:] if p.startswith(g["key"] + "/") else "      NEW   " + p)
+        for p in g["changed"]:
+            print("      DIFF  " + p[len(g["key"]) + 1:] if p.startswith(g["key"] + "/") else "      DIFF  " + p)
+        if g["readme"]:
+            print("      DIFF  README.md")
+
+
 def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     new, changed, orphan = diff_files(with_logs, with_teach)
     rchg, _ = readme_change(with_logs)
-    for p, _ in new:
-        print("NEW   " + p)
-    for p, _ in changed:
-        print("DIFF  " + p)
+    groups = group_diff(new, changed, rchg)
+    print_groups(groups)
     for p in orphan:
         tag = "ORPHAN(将删除) " if any(p.startswith(x) for x in prune_prefixes) else "ORPHAN(线上独有,不删) "
         print(tag + p)
-    if rchg:
-        print("DIFF  minis/README.md")
     total = len(new) + len(changed) + (1 if rchg else 0)
-    print("--- 待同步 %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s%s" % (
-        total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)",
+    print("--- 待同步 %d 项 / %d 个文件（新增 %d / 修改 %d / 线上独有 %d）%s%s" % (
+        len(groups), total, len(new), len(changed), len(orphan), "" if with_logs else "；每日日志未包含(--with-logs 可加)",
         "" if with_teach else "；教学资源未包含"))
     skips = load_skip()
     if skips:
@@ -379,10 +452,22 @@ def cmd_status(with_logs=False, with_teach=True, prune_prefixes=()):
     return total
 
 
-def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=()):
+def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=(), only=None, dry_run=False):
     new, changed, orphan = diff_files(with_logs, with_teach)
     pruned = sorted(p for p in orphan if any(p.startswith(x) for x in prune_prefixes))
     rchg, readme_text = readme_change(with_logs)
+    groups = group_diff(new, changed, rchg)
+    if only:
+        bad = [i for i in only if i < 1 or i > len(groups)]
+        if bad:
+            sys.exit("--only 序号超出范围（1..%d）：%s" % (len(groups), bad))
+        picked = [groups[i - 1] for i in only]
+        new = [(p, collect_local_path(p)) for g in picked for p in g["new"]]
+        changed = [(p, collect_local_path(p)) for g in picked for p in g["changed"]]
+        rchg = any(g["readme"] for g in picked)
+        left = [(i, g) for i, g in enumerate(groups, 1) if i not in only]
+        if left:
+            print("未选中（留在本地）：" + "；".join("[%d] %s %s" % (i, g["kind"], g["key"]) for i, g in left))
     items = new + changed
     if not items and not rchg and not pruned:
         print("无差异，无需推送。")
@@ -394,6 +479,9 @@ def cmd_push(with_logs=False, assume_yes=False, with_teach=True, prune_prefixes=
     rest = [p for p in orphan if p not in pruned]
     if rest:
         print("注意：其余线上独有（不会删除）：" + ", ".join(rest))
+    if dry_run:
+        print("[dry-run] 未推送。")
+        return
     if not assume_yes and sys.stdin.isatty():
         if input("确认推送? [y/N] ").strip().lower() not in ("y", "yes"):
             print("已取消。")
@@ -481,10 +569,18 @@ def main():
     with_logs = "--with-logs" in flags
     with_teach = "--no-teach" not in flags
     prune = tuple(a.split("=", 1)[1] for a in args if a.startswith("--prune-prefix="))
+    only = []
+    for a in args:
+        if a.startswith("--only="):
+            try:
+                only = [int(x) for x in a.split("=", 1)[1].split(",") if x.strip()]
+            except ValueError:
+                sys.exit("--only 需要逗号分隔的序号，如 --only=1,2")
+    dry_run = "--dry-run" in flags
     if cmd == "status":
         cmd_status(with_logs, with_teach, prune)
     elif cmd == "push":
-        cmd_push(with_logs, "--yes" in flags, with_teach, prune)
+        cmd_push(with_logs, "--yes" in flags, with_teach, prune, only, dry_run)
     elif cmd == "verify":
         sys.exit(0 if verify(False, with_teach) else 1)
     elif cmd == "skip":
